@@ -128,10 +128,6 @@ Opsional. Tanpa Full Disk Access, macOS membatasi akses ke `~/.Trash` dan cache 
 **Apakah aplikasi ini benar-benar gratis?**
 Ya. NataClean dirilis di bawah lisensi MIT — gratis digunakan, dimodifikasi, dan dibagikan ke siapa saja.
 
-## Star History
-
-[![Star History Chart](https://api.star-history.com/svg?repos=pandupradana2323/NataClean&type=Date)](https://star-history.com/#pandupradana2323/NataClean&Date)
-
 ## Kontribusi
 
 Menemukan bug, masalah kompatibilitas macOS, atau punya ide fitur baru? Silakan buka [Issue](https://github.com/pandupradana2323/NataClean/issues) atau kirim Pull Request.
