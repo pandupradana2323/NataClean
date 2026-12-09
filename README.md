@@ -10,7 +10,7 @@
 
 # Native macOS Cleaner & Performance Monitor
 
-<code>v3.1.1 · Universal Binary (Apple Silicon &amp; Intel)</code>
+<code>npx nataclean</code> · <code>v3.1.1 · Universal Binary (Apple Silicon &amp; Intel)</code>
 
 [Download](https://github.com/pandupradana2323/NataClean/releases/latest) · [Fitur](#fitur) · [Install](#install) · [Build](#build-dari-source) · [Keamanan](#keamanan) · [FAQ](#faq)
 
@@ -62,7 +62,28 @@ Setiap modul dirancang agar cepat dijalankan dan tetap menjaga file penting teta
 
 ## Install
 
-### Download Installer DMG (Disarankan)
+### Via npx (Disarankan)
+
+Jika Mac sudah terpasang Node.js 18+, satu perintah ini otomatis mengunduh rilis terbaru, memasang ke `/Applications`, membersihkan atribut Gatekeeper quarantine, dan langsung membuka aplikasi:
+
+```bash
+# Install atau update ke versi terbaru
+npx nataclean
+
+# Cek versi terpasang vs rilis terbaru
+npx nataclean --check
+
+# Hapus NataClean.app
+npx nataclean --uninstall
+```
+
+### Via Terminal (Tanpa Node.js)
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/pandupradana2323/NataClean/main/scripts/install.sh | bash
+```
+
+### Download Installer DMG
 
 Unduh `NataClean-3.1.1-universal.dmg` (mendukung Apple Silicon & Intel, macOS 14+) dari halaman [GitHub Releases](https://github.com/pandupradana2323/NataClean/releases/latest):
 

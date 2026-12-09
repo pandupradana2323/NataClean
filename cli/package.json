@@ -1,0 +1,41 @@
+{
+  "name": "nataclean",
+  "version": "3.1.1",
+  "description": "Installer and updater CLI for NataClean — native macOS cleaner, performance booster, and Menu Bar monitor.",
+  "type": "module",
+  "license": "MIT",
+  "author": "Pandu Pradana",
+  "homepage": "https://github.com/pandupradana2323/NataClean#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/pandupradana2323/NataClean.git",
+    "directory": "cli"
+  },
+  "bugs": {
+    "url": "https://github.com/pandupradana2323/NataClean/issues"
+  },
+  "keywords": [
+    "macos",
+    "cleaner",
+    "storage",
+    "cache",
+    "ram",
+    "uninstaller",
+    "menubar",
+    "nataclean"
+  ],
+  "os": [
+    "darwin"
+  ],
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "bin": {
+    "nataclean": "bin/nataclean.mjs"
+  },
+  "files": [
+    "bin/",
+    "README.md",
+    "LICENSE"
+  ]
+}
