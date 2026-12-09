@@ -1,73 +1,148 @@
-# NataClean
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://github.com/pandupradana2323/NataClean/raw/main/assets/nataclean-banner-dark.png">
+    <source media="(prefers-color-scheme: light)" srcset="https://github.com/pandupradana2323/NataClean/raw/main/assets/nataclean-banner-light.png">
+    <img src="https://github.com/pandupradana2323/NataClean/raw/main/assets/nataclean-banner-light.png" alt="NataClean" width="100%" />
+  </picture>
+</p>
 
-Aplikasi native macOS (SwiftUI, Universal Binary Apple Silicon & Intel) untuk membersihkan sampah harian, melakukan **Deep Clean**, **Instan Boost Performa**, **Uninstall Aplikasi** secara tuntas, serta memantau kesehatan Mac secara *real-time* dari **Menu Bar** — ringan, gratis, dan aman.
+<div align="center">
 
-## Download Gratis (macOS 14+)
+# Native macOS Cleaner & Performance Monitor
 
-1. Unduh installer **`NataClean-3.1.0-universal.dmg`** dari halaman [GitHub Releases](https://github.com/pandupradana2323/NataClean/releases/latest) (mendukung Apple Silicon & Intel).
-2. Buka file `.dmg`, lalu tarik **`NataClean.app`** ke folder **`Applications`**.
-3. Karena aplikasi belum di-notarize dengan sertifikat Apple Developer berbayar, saat pertama kali dibuka pilih **Open Anyway** di **System Settings → Privacy & Security**, atau jalankan sekali di Terminal:
-   ```bash
-   xattr -cr /Applications/NataClean.app
-   ```
+<code>v3.1.0 · Universal Binary (Apple Silicon &amp; Intel)</code>
 
-## Fitur Utama
+[Download](https://github.com/pandupradana2323/NataClean/releases/latest) · [Fitur](#fitur) · [Install](#install) · [Build](#build-dari-source) · [Keamanan](#keamanan) · [FAQ](#faq)
 
-### 1. Widget Monitoring & Instan Boost di Menu Bar
-- **Instan Boost Performa**: Tombol 1-klik untuk menyegarkan RAM (`purge`), DNS cache (`dscacheutil` & `mDNSResponder`), QuickLook cache (`qlmanage -r cache`), serta opsi menipiskan Time Machine snapshots dan menyegarkan Finder.
-- **Top Aplikasi & Proses**: Pantau aplikasi paling boros CPU / RAM secara *real-time* lengkap dengan tombol Tutup / Force Quit aman.
-- **Mac Health** (`Baik`, `Perlu Perhatian`, `Kritis`) beserta model Mac, **Macintosh HD**, **Memory**, **Battery**, **CPU**, **Wi-Fi** (`↑ / ↓` + **Tes Kecepatan**), dan **Perangkat Terhubung**.
-- **Pengingat Kesehatan Mac**: Peringatan otomatis (termasuk notifikasi macOS opsional) jika sisa storage < 15 GB, tekanan RAM tinggi, Trash menumpuk, atau > 7 hari belum scan.
-- **Kosongkan Trash 1-Klik** & **Pengaturan** (`Cmd+,`) termasuk pilihan perilaku tombol tutup (`X`) dan **Jalankan saat Login** (`SMAppService`).
+[![Release](https://img.shields.io/github/v/release/pandupradana2323/NataClean?style=flat-square&color=0ea5a4&label=release)](https://github.com/pandupradana2323/NataClean/releases/latest)
+[![macOS](https://img.shields.io/badge/macOS-14%2B%20Universal-0891b2?style=flat-square&logo=apple&logoColor=white)](https://github.com/pandupradana2323/NataClean/releases/latest)
+[![Swift](https://img.shields.io/badge/Swift-6%20%C2%B7%20SwiftUI-F05138?style=flat-square&logo=swift&logoColor=white)](Package.swift)
+[![License](https://img.shields.io/badge/license-MIT-f4c430?style=flat-square)](LICENSE)
+[![Downloads](https://img.shields.io/github/downloads/pandupradana2323/NataClean/total?style=flat-square&color=3b82f6)](https://github.com/pandupradana2323/NataClean/releases)
 
-### 2. Uninstall Aplikasi & Item Startup
-- Memindai aplikasi pihak ketiga di `/Applications` dan `~/Applications` beserta seluruh file terkait di `~/Library` (`Application Support`, `Caches`, `Preferences`, `Containers`, `Saved Application State`, `HTTPStorages`, `Logs`, `WebKit`, dan `LaunchAgents`).
-- Mendukung **Uninstall Aplikasi** maupun **Reset Aplikasi** (membersihkan cache/pengaturan saja tanpa menghapus `.app`).
-- **Item Startup (LaunchAgents)**: Kelola layanan background pihak ketiga di `~/Library/LaunchAgents` dan `/Library/LaunchAgents` (Aktif / Nonaktifkan).
+</div>
 
-### 3. Space Lens & Pencari File Duplikat
-- **Space Lens**: Peta visual ukuran folder dan file terbesar di direktori pengguna (`~`) lengkap dengan navigasi breadcrumb dan opsi *Reveal in Finder* / pindah ke Trash secara aman.
-- **File Duplikat**: Memindai file kembar di `Downloads`, `Desktop`, `Documents`, dan `Movies` menggunakan ukuran + hash `SHA-256` penuh, dengan perlindungan minimal 1 salinan asli selalu dipertahankan.
+---
 
-### 4. Sampah Harian & Deep Clean
-- **Sampah Harian**: Cache Aplikasi, Log Pengguna & CrashReporter, Tempat Sampah (`~/.Trash`), serta Installer lama di Downloads (`.dmg`, `.pkg`, `.mpkg`, `.iso`, `.ipsw`, `.xip`).
-- **Deep Clean**: Cache Browser (Chrome, Safari, Arc, Brave, Edge, Firefox — cookie/login/bookmark aman), Cache Chat & Media (WhatsApp, Telegram, Discord, Slack, Spotify, VS Code, Cursor, Mail Downloads), Sampah Developer (`DerivedData`, `DeviceSupport`, Simulator, Homebrew, `npm`/`pnpm`/`Yarn`/`Bun`, `pip`/`uv`, CocoaPods, SwiftPM, Gradle, Go), Sisa Aplikasi, File Besar, dan Sistem & Time Machine Local Snapshots.
+**NataClean** adalah aplikasi utilitas native macOS yang dibangun dengan Swift 6 dan SwiftUI untuk membersihkan sampah sistem, membebaskan RAM dan cache jaringan dalam satu klik, memantau kesehatan Mac dari Menu Bar, serta menghapus aplikasi pihak ketiga hingga ke sisa berkasnya di `~/Library`. Ringan, gratis, tanpa Electron, dan berjalan 100% lokal tanpa telemetri.
 
-## Cara Build & Pasang
+## Fitur
+
+Setiap modul dirancang agar cepat dijalankan dan tetap menjaga file penting tetap aman.
+
+| Modul | Fungsi Utama | Kapan Dipakai |
+|:--|:--|:--|
+| Menu Bar Monitor | Pantau kesehatan Mac, Macintosh HD, tekanan RAM, baterai, suhu/beban CPU, kecepatan Wi-Fi, dan baterai Bluetooth | Pemantauan harian di latar belakang |
+| Instan Boost Performa | Segarkan RAM (`purge`), DNS cache, dan QuickLook cache dalam satu kali otorisasi, plus opsi snapshot lokal & Finder | Saat Mac terasa lambat atau RAM penuh |
+| Top Aplikasi & Proses | Daftar proses teratas berdasarkan penggunaan CPU dan RAM dengan tombol Tutup / Force Quit yang aman | Mencari aplikasi yang membebani Mac |
+| Sampah Harian & Deep Clean | Pindai dan bersihkan 10 kategori cache, log, installer lama, sampah developer, hingga Time Machine snapshots | Pembersihan rutin dan deep clean |
+| Uninstall & Reset Aplikasi | Hapus `.app` beserta seluruh sisa di `~/Library`, atau reset pengaturan/cache saja tanpa menghapus aplikasi | Menghapus atau mereset aplikasi bersih |
+| Space Lens | Peta ukuran folder dan file terbesar di direktori pengguna dengan navigasi *drill-down* dan pindah ke Trash | Menemukan pemakan storage tersembunyi |
+| File Duplikat | Deteksi file kembar via ukuran + hash parsial + hash `SHA-256` penuh; minimal 1 salinan asli selalu aman | Membersihkan file ganda di folder kerja |
+| Item Startup | Kelola `LaunchAgents` pihak ketiga di `~/Library` dan `/Library` dengan toggle aktif/nonaktif | Mengurangi aplikasi yang jalan saat login |
+
+<details>
+<summary>Lihat daftar lengkap 10 kategori pembersihan</summary>
+
+#### Sampah Harian
+- **Cache Aplikasi** (`~/Library/Caches`, otomatis melewati cache penting sistem & iCloud)
+- **Log Pengguna** (`~/Library/Logs` dan `CrashReporter`)
+- **Tempat Sampah** (`~/.Trash`)
+- **Installer Downloads** (`.dmg`, `.pkg`, `.mpkg`, `.iso`, `.ipsw`, `.xip` di `~/Downloads` dengan filter umur)
+
+#### Deep Clean
+- **Cache Browser** (Chrome, Safari, Arc, Brave, Edge, Firefox — cookie, login, bookmark, dan history dilindungi)
+- **Cache Chat & Media** (WhatsApp, Telegram, Discord, Slack, Spotify, VS Code, Cursor, Apple Mail Downloads)
+- **Sampah Developer** (`DerivedData`, `iOS DeviceSupport`, Simulator, Homebrew, `npm`/`pnpm`/`Yarn`/`Bun`, `pip`/`uv`, CocoaPods, SwiftPM, Gradle, Go)
+- **Sisa Aplikasi** (Review manual folder yatim di `~/Library`)
+- **File Besar** (Review manual file besar di `Downloads`, `Desktop`, `Documents`, `Movies`)
+- **Sistem & Snapshot** (`/Library/Caches`, `/Library/Logs`, dan Time Machine Local Snapshots dengan otorisasi Admin)
+
+</details>
+
+## Install
+
+### Download Installer DMG (Disarankan)
+
+Unduh `NataClean-3.1.0-universal.dmg` (mendukung Apple Silicon & Intel, macOS 14+) dari halaman [GitHub Releases](https://github.com/pandupradana2323/NataClean/releases/latest):
+
+1. Buka file `.dmg`, lalu tarik `NataClean.app` ke folder **Applications** (jangan dijalankan langsung dari dalam `.dmg`).
+2. Karena aplikasi belum di-notarize dengan sertifikat Apple Developer berbayar, pada pembukaan pertama pilih **Open Anyway** di **System Settings → Privacy & Security**, atau jalankan sekali di Terminal:
 
 ```bash
-# Build NataClean.app (Universal Binary arm64 + x86_64) ke folder dist/
-./scripts/build-app.sh
-
-# Jalankan langsung
-open dist/NataClean.app
-
-# Atau pasang ke /Applications (disarankan agar fitur "Jalankan saat Login" bekerja optimal)
-./scripts/build-app.sh --install
-
-# Buat installer .dmg (Universal) untuk dibagikan ke Mac/iMac lain
-./scripts/build-dmg.sh --rebuild
+xattr -cr /Applications/NataClean.app
 ```
 
-## Berbagi ke Mac / iMac Lain (`.dmg`)
+### Build dari Source
 
-1. Jalankan `./scripts/build-dmg.sh --rebuild` untuk menghasilkan `dist/NataClean-3.1.0-universal.dmg`.
-2. Kirim file `.dmg` ke Mac/iMac tujuan (Apple Silicon atau Intel, macOS 14+), lalu tarik `NataClean.app` ke folder `Applications`.
-3. Karena aplikasi belum di-notarize dengan sertifikat Apple Developer berbayar, saat pertama dibuka di Mac baru pilih **Open Anyway** di **System Settings → Privacy & Security**, atau jalankan sekali di Terminal:
-   ```bash
-   xattr -cr /Applications/NataClean.app
-   ```
-
-## Izin Full Disk Access (Opsional)
-
-Untuk membaca **Tempat Sampah (`~/.Trash`)** dan **cache Safari**, buka **System Settings → Privacy & Security → Full Disk Access** (atau klik tombol **Buka Pengaturan** di dalam aplikasi), lalu tambahkan dan aktifkan `NataClean.app`.
-
-## Menjalankan Unit Test
+Membutuhkan macOS 14+ dan Xcode Command Line Tools (Swift 6).
 
 ```bash
+git clone https://github.com/pandupradana2323/NataClean.git
+cd NataClean
+
+# Build Universal Binary & langsung pasang ke /Applications
+./scripts/build-app.sh --install
+
+# Atau buat installer .dmg di folder dist/
+./scripts/build-dmg.sh --rebuild
+
+# Jalankan unit test
 ./scripts/run-tests.sh
 ```
 
-## Lisensi
+## Keamanan
 
-Dirilis di bawah [MIT License](LICENSE) — gratis untuk digunakan dan dibagikan.
+NataClean memakai lapis validasi `PathSafetyGuard` sebelum operasi hapus dijalankan:
+
+- **Default Move to Trash** — file dipindahkan ke Trash terlebih dahulu (kecuali item `~/.Trash`, sistem, atau saat mode Permanen dipilih secara sadar).
+- **Data sensitif browser dilindungi** — cookie, login data, bookmark, history, dan ekstensi tidak pernah disentuh.
+- **Anti-symlink & batas root** — symlink dan direktori induk sistem/pengguna selalu ditolak oleh validator.
+- **Proteksi salinan asli File Duplikat** — penghapusan seluruh salinan dalam satu grup ditolak otomatis agar minimal 1 file tetap tersisa.
+- **100% Lokal** — tidak ada akun, analitik, atau pengiriman data ke server luar.
+
+## Shortcut Keyboard
+
+| Shortcut | Aksi |
+|:--|:--|
+| `Cmd + R` | Jalankan Deep Scan |
+| `Cmd + Shift + R` | Jalankan Scan Cepat (Harian) |
+| `Cmd + Shift + B` | Jalankan Instan Boost Performa |
+| `Cmd + 1` / `2` / `3` | Pindah ke Ringkasan / Performa & Boost / Uninstall Aplikasi |
+| `Cmd + ,` | Buka Pengaturan |
+
+## FAQ
+
+**Kenapa muncul peringatan Gatekeeper saat pertama kali dibuka di Mac lain?**
+Karena NataClean didistribusikan gratis tanpa sertifikat notarization berbayar Apple Developer. Cukup jalankan `xattr -cr /Applications/NataClean.app` satu kali atau klik **Open Anyway** di **System Settings → Privacy & Security**.
+
+**Apakah membersihkan Cache Browser akan menghapus login atau bookmark?**
+Tidak. Pembersihan dibatasi hanya pada direktori disk cache dan GPU cache; cookie, sesi login, bookmark, serta riwayat tetap aman.
+
+**Kenapa ikon NataClean masih ada di Menu Bar setelah tombol tutup (`X`) diklik?**
+Secara default, menutup jendela utama membuat NataClean tetap aktif di Menu Bar agar pemantauan CPU, RAM, dan pengingat kesehatan Mac terus berjalan. Klik ikon di Dock, Applications, atau Menu Bar untuk membuka jendela utama kembali, atau ubah perilakunya di **Pengaturan** (`Cmd+,`).
+
+**Apakah izin Full Disk Access wajib diaktifkan?**
+Opsional. Tanpa Full Disk Access, macOS membatasi akses ke `~/.Trash` dan cache Safari; seluruh fitur pembersihan, Boost Performa, Space Lens, Duplikat, dan Uninstaller lainnya tetap berjalan normal.
+
+**Apakah aplikasi ini benar-benar gratis?**
+Ya. NataClean dirilis di bawah lisensi MIT — gratis digunakan, dimodifikasi, dan dibagikan ke siapa saja.
+
+## Star History
+
+[![Star History Chart](https://api.star-history.com/svg?repos=pandupradana2323/NataClean&type=Date)](https://star-history.com/#pandupradana2323/NataClean&Date)
+
+## Kontribusi
+
+Menemukan bug, masalah kompatibilitas macOS, atau punya ide fitur baru? Silakan buka [Issue](https://github.com/pandupradana2323/NataClean/issues) atau kirim Pull Request.
+
+<hr>
+
+<p align="center"><em>“Ringan, transparan, dan tetap aman.<br>
+Dirancang untuk merawat Mac setiap hari tanpa biaya langganan.”</em></p>
+
+<hr>
+
+## License
+
+MIT: [LICENSE](LICENSE)
