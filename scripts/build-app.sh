@@ -112,8 +112,13 @@ cat > "$CONTENTS_DIR/Info.plist" << 'EOF'
 </plist>
 EOF
 
-echo "==> Ad-hoc code signing..."
-codesign --force --deep --sign - "$APP_BUNDLE"
+SIGN_IDENTITY="${NATACLEAN_SIGN_IDENTITY:--}"
+if [[ "$SIGN_IDENTITY" == "-" ]]; then
+    echo "==> Ad-hoc code signing..."
+else
+    echo "==> Code signing with identity: $SIGN_IDENTITY..."
+fi
+codesign --force --deep --sign "$SIGN_IDENTITY" "$APP_BUNDLE"
 
 echo "==> Verifying Info.plist and signature..."
 plutil -lint "$CONTENTS_DIR/Info.plist"

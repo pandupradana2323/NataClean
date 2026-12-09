@@ -84,6 +84,9 @@ cd NataClean
 # Build Universal Binary & langsung pasang ke /Applications
 ./scripts/build-app.sh --install
 
+# (Opsional) Sign dengan sertifikat lokal di Keychain agar izin Full Disk Access tidak reset saat update
+NATACLEAN_SIGN_IDENTITY="NataClean Dev" ./scripts/build-app.sh --install
+
 # Atau buat installer .dmg di folder dist/
 ./scripts/build-dmg.sh --rebuild
 
@@ -124,6 +127,9 @@ Secara default, menutup jendela utama membuat NataClean tetap aktif di Menu Bar 
 
 **Apakah izin Full Disk Access wajib diaktifkan?**
 Opsional. Tanpa Full Disk Access, macOS membatasi akses ke `~/.Trash` dan cache Safari; seluruh fitur pembersihan, Boost Performa, Space Lens, Duplikat, dan Uninstaller lainnya tetap berjalan normal.
+
+**Kenapa setelah update ke versi baru izin Full Disk Access perlu diaktifkan ulang?**
+Rilis publik NataClean menggunakan *ad-hoc code signing* (gratis, tanpa sertifikat berbayar Apple Developer ID). Akibatnya macOS mengikat izin Full Disk Access ke hash binary (`CDHash`), sehingga saat versi baru menggantikan `.app` lama, hapus entri lama (`-`) lalu tambahkan kembali `NataClean.app` di **System Settings → Privacy & Security → Full Disk Access**. Jika melakukan build lokal di Mac sendiri, buat sertifikat *Code Signing* di Keychain Access dan jalankan `NATACLEAN_SIGN_IDENTITY="Nama Sertifikat" ./scripts/build-app.sh --install` agar izin tetap menempel antar update.
 
 **Apakah aplikasi ini benar-benar gratis?**
 Ya. NataClean dirilis di bawah lisensi MIT — gratis digunakan, dimodifikasi, dan dibagikan ke siapa saja.
