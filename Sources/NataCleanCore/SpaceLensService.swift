@@ -49,8 +49,16 @@ public struct SpaceLensDirectorySnapshot: Sendable {
 public struct SpaceLensService: Sendable {
     public init() {}
 
-    public static func canSafelyTrash(_ url: URL, roots: ScanRoots) -> Bool {
+    public static func canSafelyTrash(
+        _ url: URL,
+        roots: ScanRoots,
+        excludedPaths: Set<String> = []
+    ) -> Bool {
         if PathSafetyGuard.isSymbolicLink(url) {
+            return false
+        }
+        if PathSafetyGuard.isExcluded(url: url, excludedPaths: excludedPaths)
+            || PathSafetyGuard.containsExcludedDescendant(url: url, excludedPaths: excludedPaths) {
             return false
         }
 
@@ -89,6 +97,7 @@ public struct SpaceLensService: Sendable {
     public func scanDirectory(
         at directoryURL: URL,
         roots: ScanRoots = .live,
+        excludedPaths: Set<String> = [],
         onProgress: @escaping @Sendable (String) -> Void = { _ in }
     ) async -> SpaceLensDirectorySnapshot {
         await Task.detached(priority: .userInitiated) {
@@ -150,7 +159,7 @@ public struct SpaceLensService: Sendable {
                         displayPath: roots.displayPath(for: child),
                         sizeBytes: size,
                         isDirectory: isDir,
-                        canDeleteSafely: Self.canSafelyTrash(child, roots: roots)
+                        canDeleteSafely: Self.canSafelyTrash(child, roots: roots, excludedPaths: excludedPaths)
                     )
                 )
             }
@@ -166,9 +175,19 @@ public struct SpaceLensService: Sendable {
         }.value
     }
 
-    public func moveToTrash(entry: SpaceLensEntry, roots: ScanRoots = .live) async -> Result<Int64, Error> {
+    public func moveToTrash(
+        entry: SpaceLensEntry,
+        roots: ScanRoots = .live,
+        excludedPaths: Set<String> = []
+    ) async -> Result<Int64, Error> {
         await Task.detached(priority: .userInitiated) {
-            guard Self.canSafelyTrash(entry.url, roots: roots) else {
+            if PathSafetyGuard.isExcluded(url: entry.url, excludedPaths: excludedPaths) {
+                return .failure(SafetyError.excludedByUser)
+            }
+            if PathSafetyGuard.containsExcludedDescendant(url: entry.url, excludedPaths: excludedPaths) {
+                return .failure(SafetyError.containsExcludedItem)
+            }
+            guard Self.canSafelyTrash(entry.url, roots: roots, excludedPaths: excludedPaths) else {
                 return .failure(SafetyError.systemOrUserFolderProtected)
             }
             do {

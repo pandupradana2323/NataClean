@@ -47,6 +47,7 @@ public struct DuplicateFileEntry: Identifiable, Hashable, Sendable {
 
 public struct DuplicateGroup: Identifiable, Hashable, Sendable {
     public let id: String
+    public let contentSHA256: String
     public let fileSizeBytes: Int64
     public let files: [DuplicateFileEntry]
 
@@ -55,8 +56,14 @@ public struct DuplicateGroup: Identifiable, Hashable, Sendable {
         return fileSizeBytes * Int64(files.count - 1)
     }
 
-    public init(id: String, fileSizeBytes: Int64, files: [DuplicateFileEntry]) {
+    public init(
+        id: String,
+        contentSHA256: String? = nil,
+        fileSizeBytes: Int64,
+        files: [DuplicateFileEntry]
+    ) {
         self.id = id
+        self.contentSHA256 = contentSHA256 ?? id
         self.fileSizeBytes = fileSizeBytes
         self.files = files
     }
@@ -73,7 +80,11 @@ public struct DuplicateFinderService: Sendable {
         ".venv"
     ]
 
-    public init() {}
+    private let trashHandler: (@Sendable (URL) throws -> Void)?
+
+    public init(trashHandler: (@Sendable (URL) throws -> Void)? = nil) {
+        self.trashHandler = trashHandler
+    }
 
     public func scanDuplicates(
         roots: ScanRoots = .live,
@@ -139,7 +150,14 @@ public struct DuplicateFinderService: Sendable {
                 }
                 let size = sortedFiles.first?.sizeBytes ?? 0
                 let hashPart = hashKey.components(separatedBy: "::").last ?? hashKey
-                groups.append(DuplicateGroup(id: hashPart, fileSizeBytes: size, files: sortedFiles))
+                groups.append(
+                    DuplicateGroup(
+                        id: hashPart,
+                        contentSHA256: hashPart,
+                        fileSizeBytes: size,
+                        files: sortedFiles
+                    )
+                )
             }
 
             groups.sort { $0.wastedBytes > $1.wastedBytes }
@@ -169,7 +187,8 @@ public struct DuplicateFinderService: Sendable {
         excludedPaths: Set<String> = [],
         onProgress: @escaping @Sendable (Int, Int, String) -> Void = { _, _, _ in }
     ) async -> CleanResult {
-        await Task.detached(priority: .userInitiated) {
+        let customTrashHandler = self.trashHandler
+        return await Task.detached(priority: .userInitiated) {
             let fm = FileManager()
             var filesToDelete: [DuplicateFileEntry] = []
             var failures: [CleanItemFailure] = []
@@ -177,6 +196,9 @@ public struct DuplicateFinderService: Sendable {
             for group in groups {
                 let selectedInGroup = group.files.filter { selectedIDs.contains($0.id) }
                 guard !selectedInGroup.isEmpty else { continue }
+
+                let keptCandidates: [DuplicateFileEntry]
+                let targetCandidates: [DuplicateFileEntry]
 
                 if selectedInGroup.count >= group.files.count, let protectedOriginal = group.files.first {
                     failures.append(
@@ -186,14 +208,63 @@ public struct DuplicateFinderService: Sendable {
                             reason: "Minimal 1 salinan asli dipertahankan demi keamanan."
                         )
                     )
-                    filesToDelete.append(contentsOf: selectedInGroup.filter { $0.id != protectedOriginal.id })
+                    keptCandidates = [protectedOriginal]
+                    targetCandidates = selectedInGroup.filter { $0.id != protectedOriginal.id }
                 } else {
-                    filesToDelete.append(contentsOf: selectedInGroup)
+                    keptCandidates = group.files.filter { !selectedIDs.contains($0.id) }
+                    targetCandidates = selectedInGroup
                 }
+
+                guard !targetCandidates.isEmpty else { continue }
+
+                let hasVerifiedKept = keptCandidates.contains {
+                    Self.verifyFileMatches(
+                        $0,
+                        expectedSize: group.fileSizeBytes,
+                        expectedSHA256: group.contentSHA256,
+                        fileManager: fm
+                    )
+                }
+                guard hasVerifiedKept else {
+                    for target in targetCandidates {
+                        failures.append(
+                            CleanItemFailure(
+                                itemName: target.name,
+                                path: target.displayPath,
+                                reason: "Verifikasi ulang duplikat gagal: salinan yang dipertahankan berubah atau dipindahkan. Silakan lakukan scan ulang."
+                            )
+                        )
+                    }
+                    continue
+                }
+
+                let allTargetsValid = targetCandidates.allSatisfy {
+                    Self.verifyFileMatches(
+                        $0,
+                        expectedSize: group.fileSizeBytes,
+                        expectedSHA256: group.contentSHA256,
+                        fileManager: fm
+                    )
+                }
+                guard allTargetsValid else {
+                    for target in targetCandidates {
+                        failures.append(
+                            CleanItemFailure(
+                                itemName: target.name,
+                                path: target.displayPath,
+                                reason: "Verifikasi ulang duplikat gagal: isi file target berubah sejak scan terakhir. Silakan lakukan scan ulang."
+                            )
+                        )
+                    }
+                    continue
+                }
+
+                filesToDelete.append(contentsOf: targetCandidates)
             }
 
             var cleanedCount = 0
             var freedBytes: Int64 = 0
+            var trashedBytes: Int64 = 0
             let total = filesToDelete.count
 
             for (index, file) in filesToDelete.enumerated() {
@@ -220,11 +291,16 @@ public struct DuplicateFinderService: Sendable {
                 do {
                     if mode == .permanent {
                         try fm.removeItem(at: file.url)
+                        freedBytes += max(0, file.sizeBytes)
                     } else {
-                        try fm.trashItem(at: file.url, resultingItemURL: nil)
+                        if let customTrashHandler {
+                            try customTrashHandler(file.url)
+                        } else {
+                            try fm.trashItem(at: file.url, resultingItemURL: nil)
+                        }
+                        trashedBytes += max(0, file.sizeBytes)
                     }
                     cleanedCount += 1
-                    freedBytes += max(0, file.sizeBytes)
                 } catch {
                     failures.append(
                         CleanItemFailure(
@@ -239,11 +315,32 @@ public struct DuplicateFinderService: Sendable {
             return CleanResult(
                 cleanedCount: cleanedCount,
                 freedBytes: freedBytes,
+                trashedBytes: trashedBytes,
                 mode: mode,
                 failures: failures,
                 timestamp: Date()
             )
         }.value
+    }
+
+    private static func verifyFileMatches(
+        _ file: DuplicateFileEntry,
+        expectedSize: Int64,
+        expectedSHA256: String,
+        fileManager fm: FileManager
+    ) -> Bool {
+        guard !PathSafetyGuard.isSymbolicLink(file.url),
+              fm.fileExists(atPath: file.url.path) else {
+            return false
+        }
+        let keys: Set<URLResourceKey> = [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey]
+        guard let values = try? file.url.resourceValues(forKeys: keys),
+              values.isSymbolicLink != true,
+              values.isRegularFile == true,
+              Int64(values.fileSize ?? -1) == expectedSize else {
+            return false
+        }
+        return fullSHA256Hex(url: file.url) == expectedSHA256
     }
 
     private static func collectSizeBuckets(

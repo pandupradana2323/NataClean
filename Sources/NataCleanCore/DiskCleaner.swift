@@ -1,7 +1,11 @@
 import Foundation
 
 public struct DiskCleaner: Sendable {
-    public init() {}
+    private let trashHandler: (@Sendable (URL) throws -> Void)?
+
+    public init(trashHandler: (@Sendable (URL) throws -> Void)? = nil) {
+        self.trashHandler = trashHandler
+    }
 
     public func clean(
         items: [ScannedItem],
@@ -13,11 +17,13 @@ public struct DiskCleaner: Sendable {
         let standardItems = items.filter { !$0.requiresAdminPrivilege }
         let adminItems = items.filter { $0.requiresAdminPrivilege }
         let total = items.count
+        let customTrashHandler = self.trashHandler
 
         let standardResult = await Task.detached(priority: .userInitiated) {
             let fm = FileManager()
             var cleanedCount = 0
             var freedBytes: Int64 = 0
+            var trashedBytes: Int64 = 0
             var failures: [CleanItemFailure] = []
 
             for (index, item) in standardItems.enumerated() {
@@ -45,11 +51,16 @@ public struct DiskCleaner: Sendable {
                 do {
                     if mode == .permanent || item.requiresPermanentDelete {
                         try fm.removeItem(at: item.url)
+                        freedBytes += max(0, item.sizeBytes)
                     } else {
-                        try fm.trashItem(at: item.url, resultingItemURL: nil)
+                        if let customTrashHandler {
+                            try customTrashHandler(item.url)
+                        } else {
+                            try fm.trashItem(at: item.url, resultingItemURL: nil)
+                        }
+                        trashedBytes += max(0, item.sizeBytes)
                     }
                     cleanedCount += 1
-                    freedBytes += max(0, item.sizeBytes)
                 } catch {
                     failures.append(
                         CleanItemFailure(
@@ -64,6 +75,7 @@ public struct DiskCleaner: Sendable {
             return CleanResult(
                 cleanedCount: cleanedCount,
                 freedBytes: freedBytes,
+                trashedBytes: trashedBytes,
                 mode: mode,
                 failures: failures,
                 timestamp: Date()
@@ -84,6 +96,7 @@ public struct DiskCleaner: Sendable {
         return CleanResult(
             cleanedCount: standardResult.cleanedCount + adminResult.cleanedCount,
             freedBytes: standardResult.freedBytes + adminResult.freedBytes,
+            trashedBytes: standardResult.trashedBytes + adminResult.trashedBytes,
             mode: mode,
             failures: standardResult.failures + adminResult.failures,
             timestamp: Date()

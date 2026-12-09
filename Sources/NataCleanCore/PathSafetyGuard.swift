@@ -13,6 +13,7 @@ public enum SafetyError: Error, LocalizedError, Equatable, Sendable {
     case directoryNotAllowedForLargeFile
     case invalidSnapshotIdentifier
     case protectedAppBundle
+    case containsExcludedItem
 
     public var errorDescription: String? {
         switch self {
@@ -40,6 +41,8 @@ public enum SafetyError: Error, LocalizedError, Equatable, Sendable {
             return "Identifier snapshot Time Machine tidak valid."
         case .protectedAppBundle:
             return "Aplikasi sistem Apple atau NataClean sendiri dilindungi."
+        case .containsExcludedItem:
+            return "Folder ini berisi file atau subfolder dalam daftar pengecualian sehingga dilewati demi keamanan."
         }
     }
 }
@@ -240,6 +243,32 @@ public enum PathSafetyGuard {
         return false
     }
 
+    public static func containsExcludedDescendant(url: URL, excludedPaths: Set<String>) -> Bool {
+        guard !excludedPaths.isEmpty else { return false }
+        var isDir: ObjCBool = false
+        guard FileManager.default.fileExists(atPath: url.path, isDirectory: &isDir), isDir.boolValue else {
+            return false
+        }
+
+        let dirCanonical = canonicalPath(url)
+        let dirParentLeaf = canonicalParentAndLeaf(url)
+
+        for raw in excludedPaths {
+            let expanded = (raw as NSString).expandingTildeInPath
+            let rawURL = URL(fileURLWithPath: expanded)
+            let normalized = normalizeExclusionPath(raw)
+            let parentLeaf = canonicalParentAndLeaf(rawURL)
+
+            if normalized.hasPrefix(dirCanonical + "/")
+                || normalized.hasPrefix(dirParentLeaf + "/")
+                || parentLeaf.hasPrefix(dirCanonical + "/")
+                || parentLeaf.hasPrefix(dirParentLeaf + "/") {
+                return true
+            }
+        }
+        return false
+    }
+
     public static func approvedBrowserCacheRoots(roots: ScanRoots) -> [URL] {
         [
             roots.appCaches.appendingPathComponent("Google", isDirectory: true),
@@ -412,6 +441,10 @@ public enum PathSafetyGuard {
 
         if isExcluded(url: itemURL, excludedPaths: excludedPaths) {
             return .failure(.excludedByUser)
+        }
+
+        if containsExcludedDescendant(url: itemURL, excludedPaths: excludedPaths) {
+            return .failure(.containsExcludedItem)
         }
 
         switch category {

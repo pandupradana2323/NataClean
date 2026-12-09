@@ -906,6 +906,7 @@ final class AppViewModel {
                         timestamp: result.timestamp,
                         cleanedCount: result.cleanedCount,
                         freedBytes: result.freedBytes,
+                        trashedBytes: result.trashedBytes,
                         mode: result.mode,
                         categories: affectedCategories
                     )
@@ -987,6 +988,7 @@ final class AppViewModel {
                         timestamp: cleanRes.timestamp,
                         cleanedCount: cleanRes.cleanedCount,
                         freedBytes: cleanRes.freedBytes,
+                        trashedBytes: cleanRes.trashedBytes,
                         mode: .permanent,
                         categories: [.trash]
                     )
@@ -1123,6 +1125,7 @@ final class AppViewModel {
                         timestamp: result.timestamp,
                         cleanedCount: result.cleanedCount,
                         freedBytes: result.freedBytes,
+                        trashedBytes: result.trashedBytes,
                         mode: result.mode,
                         categories: [.appLeftovers]
                     )
@@ -1323,6 +1326,7 @@ final class AppViewModel {
                         timestamp: result.timestamp,
                         cleanedCount: result.cleanedCount,
                         freedBytes: result.freedBytes,
+                        trashedBytes: result.trashedBytes,
                         mode: result.mode,
                         categories: [.largeFiles]
                     )
@@ -1351,9 +1355,14 @@ final class AppViewModel {
 
         let service = self.spaceLensService
         let currentRoots = roots
+        let currentExclusions = Set(excludedPaths)
 
         spaceLensTask = Task {
-            let snapshot = await service.scanDirectory(at: target, roots: currentRoots) { status in
+            let snapshot = await service.scanDirectory(
+                at: target,
+                roots: currentRoots,
+                excludedPaths: currentExclusions
+            ) { status in
                 Task { @MainActor in
                     self.spaceLensStatus = status
                 }
@@ -1406,16 +1415,22 @@ final class AppViewModel {
         spaceLensError = nil
         let service = self.spaceLensService
         let currentRoots = roots
+        let currentExclusions = Set(excludedPaths)
 
         Task {
-            let outcome = await service.moveToTrash(entry: entry, roots: currentRoots)
+            let outcome = await service.moveToTrash(
+                entry: entry,
+                roots: currentRoots,
+                excludedPaths: currentExclusions
+            )
             await MainActor.run {
                 switch outcome {
-                case .success(let freed):
+                case .success(let trashed):
                     let historyEntry = CleanHistoryEntry(
                         timestamp: Date(),
                         cleanedCount: 1,
-                        freedBytes: freed,
+                        freedBytes: 0,
+                        trashedBytes: trashed,
                         mode: .moveToTrash,
                         categories: [.largeFiles]
                     )

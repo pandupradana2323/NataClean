@@ -329,6 +329,7 @@ public struct CleanItemFailure: Identifiable, Sendable {
 public struct CleanResult: Sendable {
     public let cleanedCount: Int
     public let freedBytes: Int64
+    public let trashedBytes: Int64
     public let mode: DeletionMode
     public let failures: [CleanItemFailure]
     public let timestamp: Date
@@ -336,12 +337,14 @@ public struct CleanResult: Sendable {
     public init(
         cleanedCount: Int,
         freedBytes: Int64,
+        trashedBytes: Int64 = 0,
         mode: DeletionMode,
         failures: [CleanItemFailure],
         timestamp: Date = Date()
     ) {
         self.cleanedCount = cleanedCount
         self.freedBytes = freedBytes
+        self.trashedBytes = trashedBytes
         self.mode = mode
         self.failures = failures
         self.timestamp = timestamp
@@ -353,6 +356,7 @@ public struct CleanHistoryEntry: Identifiable, Codable, Sendable {
     public let timestamp: Date
     public let cleanedCount: Int
     public let freedBytes: Int64
+    public let trashedBytes: Int64
     public let mode: DeletionMode
     public let categories: [JunkCategory]
 
@@ -361,6 +365,7 @@ public struct CleanHistoryEntry: Identifiable, Codable, Sendable {
         timestamp: Date = Date(),
         cleanedCount: Int,
         freedBytes: Int64,
+        trashedBytes: Int64 = 0,
         mode: DeletionMode,
         categories: [JunkCategory]
     ) {
@@ -368,8 +373,30 @@ public struct CleanHistoryEntry: Identifiable, Codable, Sendable {
         self.timestamp = timestamp
         self.cleanedCount = cleanedCount
         self.freedBytes = freedBytes
+        self.trashedBytes = trashedBytes
         self.mode = mode
         self.categories = categories
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id
+        case timestamp
+        case cleanedCount
+        case freedBytes
+        case trashedBytes
+        case mode
+        case categories
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.id = try container.decode(UUID.self, forKey: .id)
+        self.timestamp = try container.decode(Date.self, forKey: .timestamp)
+        self.cleanedCount = try container.decode(Int.self, forKey: .cleanedCount)
+        self.freedBytes = try container.decode(Int64.self, forKey: .freedBytes)
+        self.trashedBytes = try container.decodeIfPresent(Int64.self, forKey: .trashedBytes) ?? 0
+        self.mode = try container.decode(DeletionMode.self, forKey: .mode)
+        self.categories = try container.decode([JunkCategory].self, forKey: .categories)
     }
 }
 

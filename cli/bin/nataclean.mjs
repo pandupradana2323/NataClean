@@ -218,6 +218,96 @@ async function downloadFile(url, destPath) {
   await pipeline(Readable.fromWeb(response.body), fileStream);
 }
 
+export function validateAppBundle(bundlePath) {
+  if (!fs.existsSync(bundlePath) || !fs.statSync(bundlePath).isDirectory()) {
+    throw new Error(`Bundle aplikasi tidak valid: ${bundlePath}`);
+  }
+
+  const infoPlist = path.join(bundlePath, "Contents", "Info.plist");
+  if (!fs.existsSync(infoPlist)) {
+    throw new Error("Info.plist tidak ditemukan di dalam bundle hasil salinan.");
+  }
+  execFileSync("/usr/bin/plutil", ["-lint", infoPlist], { stdio: "pipe" });
+
+  const executable = path.join(bundlePath, "Contents", "MacOS", "NataClean");
+  if (!fs.existsSync(executable)) {
+    throw new Error("Binary utama NataClean tidak ditemukan di dalam bundle hasil salinan.");
+  }
+  fs.accessSync(executable, fs.constants.X_OK);
+
+  spawnSync("/usr/bin/xattr", ["-cr", bundlePath], { stdio: "ignore" });
+  execFileSync("/usr/bin/codesign", ["--verify", "--deep", "--strict", bundlePath], { stdio: "pipe" });
+}
+
+export function installAppBundleAtomically({
+  sourceApp,
+  destApp,
+  copyBundle = (src, dst) => {
+    execFileSync("/usr/bin/ditto", [src, dst], { stdio: "inherit" });
+  },
+  validateBundle = validateAppBundle,
+  quitApp = quitRunningNataClean,
+  renamePath = (src, dst) => fs.renameSync(src, dst),
+  removePath = (target) => fs.rmSync(target, { recursive: true, force: true })
+}) {
+  const destDir = path.dirname(destApp);
+  fs.mkdirSync(destDir, { recursive: true });
+
+  const suffix = `${process.pid}.${Date.now()}.${Math.random().toString(16).slice(2, 8)}`;
+  const stagedApp = path.join(destDir, `.NataClean.app.staging.${suffix}`);
+  const backupApp = path.join(destDir, `.NataClean.app.backup.${suffix}`);
+
+  try {
+    copyBundle(sourceApp, stagedApp);
+  } catch (copyErr) {
+    removePath(stagedApp);
+    throw new Error(`Gagal menyalin versi baru ke lokasi sementara: ${copyErr.message}`);
+  }
+
+  try {
+    validateBundle(stagedApp);
+  } catch (valErr) {
+    removePath(stagedApp);
+    throw new Error(`Validasi bundle versi baru gagal: ${valErr.message}`);
+  }
+
+  quitApp();
+
+  let hasBackup = false;
+  let swapped = false;
+  try {
+    if (fs.existsSync(destApp)) {
+      renamePath(destApp, backupApp);
+      hasBackup = true;
+    }
+    renamePath(stagedApp, destApp);
+    swapped = true;
+  } catch (swapErr) {
+    if (!swapped && hasBackup && !fs.existsSync(destApp) && fs.existsSync(backupApp)) {
+      try {
+        renamePath(backupApp, destApp);
+      } catch (restoreErr) {
+        throw new Error(
+          `Gagal mengganti aplikasi (${swapErr.message}) dan gagal memulihkan cadangan (${restoreErr.message}).`
+        );
+      }
+    }
+    throw new Error(`Gagal mengganti aplikasi (${swapErr.message}). Versi sebelumnya dipulihkan.`);
+  } finally {
+    if (!swapped && hasBackup && !fs.existsSync(destApp) && fs.existsSync(backupApp)) {
+      try {
+        renamePath(backupApp, destApp);
+      } catch {
+        // Best-effort safety net
+      }
+    }
+    removePath(stagedApp);
+    if (swapped && hasBackup) {
+      removePath(backupApp);
+    }
+  }
+}
+
 function runUninstall() {
   const candidates = getAppCandidates().filter((p) => fs.existsSync(p));
   if (candidates.length === 0) {
@@ -303,15 +393,15 @@ async function main() {
     }
 
     const destApp = resolveInstallDestination();
-    console.log("==> Menutup instance NataClean yang sedang berjalan...");
-    quitRunningNataClean();
-
-    console.log(`==> Memasang ke ${destApp}...`);
-    fs.rmSync(destApp, { recursive: true, force: true });
-    execFileSync("/usr/bin/ditto", [sourceApp, destApp], { stdio: "inherit" });
-
-    console.log("==> Membersihkan atribut Gatekeeper quarantine...");
-    spawnSync("/usr/bin/xattr", ["-cr", destApp], { stdio: "ignore" });
+    console.log(`==> Menyiapkan & memvalidasi pembaruan di ${path.dirname(destApp)}...`);
+    installAppBundleAtomically({
+      sourceApp,
+      destApp,
+      quitApp: () => {
+        console.log("==> Menutup instance NataClean yang sedang berjalan...");
+        quitRunningNataClean();
+      }
+    });
 
     console.log(`\nBerhasil! NataClean v${latest.version} terpasang di ${destApp}.`);
     if (!flags.noOpen) {
@@ -326,7 +416,18 @@ async function main() {
   }
 }
 
-main().catch((err) => {
-  console.error(`Error: ${err instanceof Error ? err.message : String(err)}`);
-  process.exit(1);
-});
+function isExecutedDirectly() {
+  try {
+    if (!process.argv[1]) return false;
+    return fs.realpathSync(process.argv[1]) === fs.realpathSync(fileURLToPath(import.meta.url));
+  } catch {
+    return false;
+  }
+}
+
+if (isExecutedDirectly()) {
+  main().catch((err) => {
+    console.error(`Error: ${err instanceof Error ? err.message : String(err)}`);
+    process.exit(1);
+  });
+}

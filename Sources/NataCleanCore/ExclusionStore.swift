@@ -76,7 +76,7 @@ public final class ExclusionStore: @unchecked Sendable {
         if let encoded = try? JSONEncoder().encode(current) {
             defaults.set(encoded, forKey: Keys.history)
         }
-        let previousTotal = Int64(defaults.object(forKey: Keys.totalFreedBytesEver) as? Int64 ?? 0)
+        let previousTotal = (defaults.object(forKey: Keys.totalFreedBytesEver) as? NSNumber)?.int64Value ?? 0
         defaults.set(previousTotal + max(0, entry.freedBytes), forKey: Keys.totalFreedBytesEver)
         return current
     }

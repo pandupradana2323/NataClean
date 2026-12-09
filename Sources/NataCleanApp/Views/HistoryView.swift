@@ -56,9 +56,32 @@ struct HistoryView: View {
 
                         Spacer()
 
-                        Text(ByteFormatting.string(from: entry.freedBytes))
-                            .font(.body.weight(.semibold))
-                            .monospacedDigit()
+                        VStack(alignment: .trailing, spacing: 2) {
+                            if entry.freedBytes > 0 {
+                                Text(ByteFormatting.string(from: entry.freedBytes))
+                                    .font(.body.weight(.semibold))
+                                    .monospacedDigit()
+                                if entry.trashedBytes > 0 {
+                                    Text("+ \(ByteFormatting.string(from: entry.trashedBytes)) ke Trash")
+                                        .font(.caption2)
+                                        .foregroundStyle(.secondary)
+                                        .monospacedDigit()
+                                }
+                            } else if entry.trashedBytes > 0 {
+                                Text("0 B dibebaskan")
+                                    .font(.body.weight(.semibold))
+                                    .foregroundStyle(.secondary)
+                                    .monospacedDigit()
+                                Text("\(ByteFormatting.string(from: entry.trashedBytes)) ke Trash")
+                                    .font(.caption2)
+                                    .foregroundStyle(.secondary)
+                                    .monospacedDigit()
+                            } else {
+                                Text(ByteFormatting.string(from: entry.freedBytes))
+                                    .font(.body.weight(.semibold))
+                                    .monospacedDigit()
+                            }
+                        }
                     }
                     .padding(.vertical, 4)
                 }

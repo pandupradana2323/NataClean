@@ -368,9 +368,19 @@ private struct CleanResultSheet: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Pembersihan Selesai")
                         .font(.headline)
-                    Text("\(result.cleanedCount) item dibersihkan • \(ByteFormatting.string(from: result.freedBytes)) dibebaskan")
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
+                    if result.freedBytes > 0 && result.trashedBytes > 0 {
+                        Text("\(result.cleanedCount) item diproses • \(ByteFormatting.string(from: result.freedBytes)) dibebaskan, \(ByteFormatting.string(from: result.trashedBytes)) ke Trash")
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                    } else if result.trashedBytes > 0 {
+                        Text("\(result.cleanedCount) item dipindahkan ke Trash (\(ByteFormatting.string(from: result.trashedBytes))) • 0 B dibebaskan permanen")
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                    } else {
+                        Text("\(result.cleanedCount) item dibersihkan • \(ByteFormatting.string(from: result.freedBytes)) dibebaskan")
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                    }
                 }
             }
 

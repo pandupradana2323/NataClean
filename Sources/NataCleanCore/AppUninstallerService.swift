@@ -60,7 +60,11 @@ public struct InstalledApp: Identifiable, Hashable, Sendable {
 }
 
 public struct AppUninstallerService: Sendable {
-    public init() {}
+    private let trashHandler: (@Sendable (URL) throws -> Void)?
+
+    public init(trashHandler: (@Sendable (URL) throws -> Void)? = nil) {
+        self.trashHandler = trashHandler
+    }
 
     public func scanInstalledApps(roots: ScanRoots = .live) async -> [InstalledApp] {
         await Task.detached(priority: .userInitiated) {
@@ -157,10 +161,12 @@ public struct AppUninstallerService: Sendable {
         roots: ScanRoots = .live,
         onProgress: @escaping @Sendable (Int, Int, String) -> Void = { _, _, _ in }
     ) async -> CleanResult {
-        await Task.detached(priority: .userInitiated) {
+        let customTrashHandler = self.trashHandler
+        return await Task.detached(priority: .userInitiated) {
             let fm = FileManager()
             var cleanedCount = 0
             var freedBytes: Int64 = 0
+            var trashedBytes: Int64 = 0
             var failures: [CleanItemFailure] = []
             var privilegedFallbackFiles: [AppRelatedFile] = []
             let total = selectedFiles.count
@@ -188,11 +194,16 @@ public struct AppUninstallerService: Sendable {
                 do {
                     if mode == .permanent {
                         try fm.removeItem(at: file.url)
+                        freedBytes += max(0, file.sizeBytes)
                     } else {
-                        try fm.trashItem(at: file.url, resultingItemURL: nil)
+                        if let customTrashHandler {
+                            try customTrashHandler(file.url)
+                        } else {
+                            try fm.trashItem(at: file.url, resultingItemURL: nil)
+                        }
+                        trashedBytes += max(0, file.sizeBytes)
                     }
                     cleanedCount += 1
-                    freedBytes += max(0, file.sizeBytes)
                 } catch let error as NSError {
                     if file.kind == .appBundle && DiskSpaceService.isPermissionError(error) {
                         privilegedFallbackFiles.append(file)
@@ -234,6 +245,7 @@ public struct AppUninstallerService: Sendable {
             return CleanResult(
                 cleanedCount: cleanedCount,
                 freedBytes: freedBytes,
+                trashedBytes: trashedBytes,
                 mode: mode,
                 failures: failures,
                 timestamp: Date()
