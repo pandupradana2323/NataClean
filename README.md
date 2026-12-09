@@ -10,7 +10,7 @@
 
 # Native macOS Cleaner & Performance Monitor
 
-<code>npx nataclean</code> · <code>v3.1.1 · Universal Binary (Apple Silicon &amp; Intel)</code>
+<code>npx nataclean</code> · <code>v3.1.1</code>
 
 [npm](https://www.npmjs.com/package/nataclean) · [Download](https://github.com/pandupradana2323/NataClean/releases/latest) · [Fitur](#fitur) · [Install](#install) · [Update](#update) · [Build](#build-dari-source) · [Keamanan](#keamanan) · [FAQ](#faq)
 
