@@ -10,7 +10,7 @@
 
 # Native macOS Cleaner & Performance Monitor
 
-<code>npx nataclean</code> · <code>v3.1.2</code>
+<code>npx nataclean</code> · <code>v3.1.3</code>
 
 [npm](https://www.npmjs.com/package/nataclean) · [Download](https://github.com/pandupradana2323/NataClean/releases/latest) · [Fitur](#fitur) · [Install](#install) · [Update](#update) · [Build](#build-dari-source) · [Keamanan](#keamanan) · [FAQ](#faq)
 
@@ -86,7 +86,7 @@ curl -fsSL https://raw.githubusercontent.com/pandupradana2323/NataClean/main/scr
 
 ### Download Installer DMG
 
-Unduh `NataClean-3.1.2-universal.dmg` (mendukung Apple Silicon & Intel, macOS 14+) dari halaman [GitHub Releases](https://github.com/pandupradana2323/NataClean/releases/latest):
+Unduh `NataClean-3.1.3-universal.dmg` (mendukung Apple Silicon & Intel, macOS 14+) dari halaman [GitHub Releases](https://github.com/pandupradana2323/NataClean/releases/latest):
 
 1. Buka file `.dmg`, lalu tarik `NataClean.app` ke folder **Applications** (jangan dijalankan langsung dari dalam `.dmg`).
 2. Karena aplikasi belum di-notarize dengan sertifikat Apple Developer berbayar, pada pembukaan pertama pilih **Open Anyway** di **System Settings → Privacy & Security**, atau jalankan sekali di Terminal:
