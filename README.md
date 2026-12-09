@@ -14,6 +14,7 @@
 
 [Download](https://github.com/pandupradana2323/NataClean/releases/latest) · [Fitur](#fitur) · [Install](#install) · [Build](#build-dari-source) · [Keamanan](#keamanan) · [FAQ](#faq)
 
+[![npm](https://img.shields.io/npm/v/nataclean?style=flat-square&color=cb3837&label=npm)](https://www.npmjs.com/package/nataclean)
 [![Release](https://img.shields.io/github/v/release/pandupradana2323/NataClean?style=flat-square&color=0ea5a4&label=release)](https://github.com/pandupradana2323/NataClean/releases/latest)
 [![macOS](https://img.shields.io/badge/macOS-14%2B%20Universal-0891b2?style=flat-square&logo=apple&logoColor=white)](https://github.com/pandupradana2323/NataClean/releases/latest)
 [![Swift](https://img.shields.io/badge/Swift-6%20%C2%B7%20SwiftUI-F05138?style=flat-square&logo=swift&logoColor=white)](Package.swift)
