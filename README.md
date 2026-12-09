@@ -12,7 +12,7 @@
 
 <code>npx nataclean</code> · <code>v3.1.1 · Universal Binary (Apple Silicon &amp; Intel)</code>
 
-[Download](https://github.com/pandupradana2323/NataClean/releases/latest) · [Fitur](#fitur) · [Install](#install) · [Build](#build-dari-source) · [Keamanan](#keamanan) · [FAQ](#faq)
+[npm](https://www.npmjs.com/package/nataclean) · [Download](https://github.com/pandupradana2323/NataClean/releases/latest) · [Fitur](#fitur) · [Install](#install) · [Update](#update) · [Build](#build-dari-source) · [Keamanan](#keamanan) · [FAQ](#faq)
 
 [![npm](https://img.shields.io/npm/v/nataclean?style=flat-square&color=cb3837&label=npm)](https://www.npmjs.com/package/nataclean)
 [![Release](https://img.shields.io/github/v/release/pandupradana2323/NataClean?style=flat-square&color=0ea5a4&label=release)](https://github.com/pandupradana2323/NataClean/releases/latest)
@@ -114,6 +114,18 @@ NATACLEAN_SIGN_IDENTITY="NataClean Dev" ./scripts/build-app.sh --install
 
 # Jalankan unit test
 ./scripts/run-tests.sh
+```
+
+## Update
+
+Untuk mengecek apakah ada versi baru dan langsung memperbarui NataClean di `/Applications` dari Terminal:
+
+```bash
+# Cek versi terpasang vs rilis terbaru
+npx nataclean --check
+
+# Perbarui otomatis ke versi terbaru
+npx nataclean
 ```
 
 ## Keamanan
