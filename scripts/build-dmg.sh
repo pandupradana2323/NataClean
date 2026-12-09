@@ -14,7 +14,7 @@ if [[ "$REBUILD" == "true" || ! -d "$APP_BUNDLE" ]]; then
     "$ROOT_DIR/scripts/build-app.sh"
 fi
 
-VERSION="$(plutil -extract CFBundleShortVersionString raw "$APP_BUNDLE/Contents/Info.plist" 2>/dev/null || echo "3.1.0")"
+VERSION="$(plutil -extract CFBundleShortVersionString raw "$APP_BUNDLE/Contents/Info.plist" 2>/dev/null || echo "3.2.0")"
 ARCHS="$(lipo -archs "$APP_BUNDLE/Contents/MacOS/NataClean" 2>/dev/null || echo "arm64")"
 if [[ "$ARCHS" == *"arm64"* && "$ARCHS" == *"x86_64"* ]]; then
     ARCH_LABEL="universal"

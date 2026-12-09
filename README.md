@@ -12,7 +12,7 @@
 
 <code>npx nataclean</code> · <code>v3.2.0</code>
 
-[npm](https://www.npmjs.com/package/nataclean) · [Download](https://github.com/pandupradana2323/NataClean/releases/latest) · [Fitur](#fitur) · [Install](#install) · [Update](#update) · [Build](#build-dari-source) · [Keamanan](#keamanan) · [FAQ](#faq)
+[npm](https://www.npmjs.com/package/nataclean) · [Download](https://github.com/pandupradana2323/NataClean/releases/latest) · [v3.2.0](#yang-baru-di-v320) · [Fitur](#fitur) · [Install](#install) · [Update](#update) · [Build](#build-dari-source) · [Keamanan](#keamanan) · [FAQ](#faq)
 
 [![npm](https://img.shields.io/npm/v/nataclean?style=flat-square&color=cb3837&label=npm)](https://www.npmjs.com/package/nataclean)
 [![Release](https://img.shields.io/github/v/release/pandupradana2323/NataClean?style=flat-square&color=0ea5a4&label=release)](https://github.com/pandupradana2323/NataClean/releases/latest)
@@ -26,6 +26,12 @@
 ---
 
 **NataClean** adalah aplikasi utilitas native macOS yang dibangun dengan Swift 6 dan SwiftUI untuk membersihkan sampah sistem, membebaskan RAM dan cache jaringan dalam satu klik, memantau kesehatan Mac dari Menu Bar, serta menghapus aplikasi pihak ketiga hingga ke sisa berkasnya di `~/Library`. Ringan, gratis, tanpa Electron, dan berjalan 100% lokal tanpa telemetri.
+
+## Yang Baru di v3.2.0
+
+- **Space Lens — Peta Visual Treemap Interaktif**: Visualisasi kotak proporsional untuk langsung melihat pemakan storage terbesar. Klik kotak atau folder untuk *drill-down*, klik kanan untuk **Tampilkan di Finder** atau **Pindahkan ke Trash**, gunakan tombol lompat cepat (`Home`, `Downloads`, `Documents`, `Library`), atau pilih lokasi khusus lewat **Pilih Folder...**.
+- **File Duplikat — Folder Pilihan & Ambang `> 100 KB`**: Kini mendukung pemindaian folder kerja tertentu via **Folder...**, filter ukuran minimum baru **`> 100 KB`** (hingga `> 50 MB`), serta pilihan pintar **Simpan Terlama** dan **Simpan Terbaru**.
+- **Smart Trash Watcher (ala AppCleaner)**: Memantau `~/.Trash` di latar belakang saat kamu membuang aplikasi `.app` lewat Finder, lalu mengirim notifikasi macOS, banner di jendela utama, serta kartu rekomendasi di Menu Bar lengkap dengan dialog **Tinjau & Bersihkan** untuk file sisanya di `~/Library`.
 
 ## Fitur
 
@@ -136,7 +142,8 @@ NataClean memakai lapis validasi `PathSafetyGuard` sebelum operasi hapus dijalan
 - **Default Move to Trash** — file dipindahkan ke Trash terlebih dahulu (kecuali item `~/.Trash`, sistem, atau saat mode Permanen dipilih secara sadar).
 - **Data sensitif browser dilindungi** — cookie, login data, bookmark, history, dan ekstensi tidak pernah disentuh.
 - **Anti-symlink & batas root** — symlink dan direktori induk sistem/pengguna selalu ditolak oleh validator.
-- **Proteksi salinan asli File Duplikat** — penghapusan seluruh salinan dalam satu grup ditolak otomatis agar minimal 1 file tetap tersisa.
+- **Proteksi salinan asli File Duplikat** — penghapusan seluruh salinan dalam satu grup ditolak otomatis agar minimal 1 file tetap tersisa, serta ukuran dan hash `SHA-256` diverifikasi ulang tepat sebelum penghapusan.
+- **Smart Trash Watcher aman** — mengabaikan aplikasi sistem Apple (`com.apple.*`) maupun `NataClean.app`, dan tidak pernah menghapus file sisa secara diam-diam tanpa tinjauan dan konfirmasi pengguna.
 - **100% Lokal** — tidak ada akun, analitik, atau pengiriman data ke server luar.
 
 ## Shortcut Keyboard
@@ -161,7 +168,10 @@ Tidak. Pembersihan dibatasi hanya pada direktori disk cache dan GPU cache; cooki
 Secara default, menutup jendela utama membuat NataClean tetap aktif di Menu Bar agar pemantauan CPU, RAM, dan pengingat kesehatan Mac terus berjalan. Klik ikon di Dock, Applications, atau Menu Bar untuk membuka jendela utama kembali, atau ubah perilakunya di **Pengaturan** (`Cmd+,`).
 
 **Apakah izin Full Disk Access wajib diaktifkan?**
-Opsional. Tanpa Full Disk Access, macOS membatasi akses ke `~/.Trash` dan cache Safari; seluruh fitur pembersihan, Boost Performa, Space Lens, Duplikat, dan Uninstaller lainnya tetap berjalan normal.
+Opsional. Tanpa Full Disk Access, macOS membatasi akses ke `~/.Trash` (termasuk fitur **Smart Trash Watcher**) dan cache Safari; seluruh fitur pembersihan, Boost Performa, Space Lens, Duplikat, dan Uninstaller lainnya tetap berjalan normal.
+
+**Bagaimana cara kerja Smart Trash Watcher dan bagaimana menonaktifkannya?**
+Saat NataClean berjalan di Menu Bar dan izin akses Trash tersedia, Smart Trash Watcher memeriksa aplikasi `.app` baru yang masuk ke `~/.Trash` (mengabaikan isi Trash lama saat awal dijalankan). Jika ditemukan file sisa di `~/Library`, kamu akan menerima notifikasi dan tombol **Tinjau & Bersihkan** sebelum file apa pun dihapus. Fitur ini dapat diaktifkan atau dimatikan kapan saja lewat **Pengaturan** (`Cmd+,`) maupun ikon roda gigi di Menu Bar.
 
 **Kenapa setelah update ke versi baru izin Full Disk Access perlu diaktifkan ulang?**
 Rilis publik NataClean menggunakan *ad-hoc code signing* (gratis, tanpa sertifikat berbayar Apple Developer ID). Akibatnya macOS mengikat izin Full Disk Access ke hash binary (`CDHash`), sehingga saat versi baru menggantikan `.app` lama, hapus entri lama (`-`) lalu tambahkan kembali `NataClean.app` di **System Settings → Privacy & Security → Full Disk Access**. Jika melakukan build lokal di Mac sendiri, buat sertifikat *Code Signing* di Keychain Access dan jalankan `NATACLEAN_SIGN_IDENTITY="Nama Sertifikat" ./scripts/build-app.sh --install` agar izin tetap menempel antar update.
