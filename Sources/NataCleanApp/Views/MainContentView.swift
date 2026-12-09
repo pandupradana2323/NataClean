@@ -106,31 +106,38 @@ struct MainContentView: View {
             .listStyle(.sidebar)
             .navigationSplitViewColumnWidth(min: 230, ideal: 260, max: 300)
         } detail: {
-            Group {
-                switch viewModel.selectedSection {
-                case .overview:
-                    OverviewView(viewModel: viewModel)
-                case .performance:
-                    PerformanceBoostView(viewModel: viewModel)
-                case .uninstaller:
-                    UninstallerView(viewModel: viewModel)
-                case .spaceLens:
-                    SpaceLensView(viewModel: viewModel)
-                case .duplicates:
-                    DuplicateFinderView(viewModel: viewModel)
-                case .startupAgents:
-                    StartupAgentsView(viewModel: viewModel)
-                case .category(let category):
-                    CategoryDetailView(viewModel: viewModel, category: category)
-                case .exclusions:
-                    ExclusionsView(viewModel: viewModel)
-                case .history:
-                    HistoryView(viewModel: viewModel)
-                case .settings:
-                    SettingsView(viewModel: viewModel)
+            VStack(spacing: 0) {
+                if let detected = viewModel.pendingTrashedApp {
+                    trashedAppBanner(detected)
+                    Divider()
                 }
+
+                Group {
+                    switch viewModel.selectedSection {
+                    case .overview:
+                        OverviewView(viewModel: viewModel)
+                    case .performance:
+                        PerformanceBoostView(viewModel: viewModel)
+                    case .uninstaller:
+                        UninstallerView(viewModel: viewModel)
+                    case .spaceLens:
+                        SpaceLensView(viewModel: viewModel)
+                    case .duplicates:
+                        DuplicateFinderView(viewModel: viewModel)
+                    case .startupAgents:
+                        StartupAgentsView(viewModel: viewModel)
+                    case .category(let category):
+                        CategoryDetailView(viewModel: viewModel, category: category)
+                    case .exclusions:
+                        ExclusionsView(viewModel: viewModel)
+                    case .history:
+                        HistoryView(viewModel: viewModel)
+                    case .settings:
+                        SettingsView(viewModel: viewModel)
+                    }
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .background(MainWindowBridge())
         .onAppear {
@@ -143,6 +150,9 @@ struct MainContentView: View {
         }
         .sheet(isPresented: $viewModel.showingUninstallConfirmation) {
             UninstallConfirmationSheet(viewModel: viewModel)
+        }
+        .sheet(isPresented: $viewModel.showingTrashedAppSheet) {
+            TrashedAppLeftoverSheet(viewModel: viewModel)
         }
         .sheet(isPresented: $viewModel.showingCleanResultSheet) {
             if let result = viewModel.lastCleanResult {
@@ -183,6 +193,133 @@ struct MainContentView: View {
             }
         }
         .tag(SidebarSection.category(category))
+    }
+
+    private func trashedAppBanner(_ detection: TrashedAppDetection) -> some View {
+        HStack(spacing: 12) {
+            Image(systemName: "sparkles.rectangle.stack.fill")
+                .font(.title3)
+                .foregroundStyle(.orange)
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Smart Trash Watcher: \(detection.appName) baru dibuang ke Trash")
+                    .font(.subheadline.weight(.semibold))
+                Text("Ditemukan \(detection.leftoverFiles.count) file sisa (\(ByteFormatting.string(from: detection.totalLeftoverBytes))) di ~/Library.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+
+            Spacer()
+
+            Button("Abaikan") {
+                viewModel.dismissPendingTrashedApp()
+            }
+            .controlSize(.small)
+
+            Button("Tinjau & Bersihkan") {
+                viewModel.openTrashedAppCleanupSheet()
+            }
+            .buttonStyle(.borderedProminent)
+            .controlSize(.small)
+        }
+        .padding(.horizontal, 18)
+        .padding(.vertical, 10)
+        .background(Color.orange.opacity(0.11))
+    }
+}
+
+private struct TrashedAppLeftoverSheet: View {
+    @Bindable var viewModel: AppViewModel
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            if let detection = viewModel.pendingTrashedApp {
+                HStack(spacing: 12) {
+                    Image(systemName: "shippingbox.and.arrow.backward.fill")
+                        .font(.system(size: 30))
+                        .foregroundStyle(.orange)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Bersihkan Sisa \(detection.appName)")
+                            .font(.headline)
+                        Text("\(detection.leftoverFiles.count) file sisa ditemukan (\(ByteFormatting.string(from: detection.totalLeftoverBytes)))")
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+
+                Divider()
+
+                List(detection.leftoverFiles) { file in
+                    HStack(spacing: 10) {
+                        Toggle("", isOn: Binding(
+                            get: { viewModel.selectedTrashedLeftoverIDs.contains(file.id) },
+                            set: { _ in viewModel.toggleTrashedLeftoverFile(file) }
+                        ))
+                        .toggleStyle(.checkbox)
+                        .labelsHidden()
+
+                        VStack(alignment: .leading, spacing: 2) {
+                            HStack(spacing: 6) {
+                                Text(file.name)
+                                    .font(.body)
+                                    .lineLimit(1)
+                                Text(file.kind.rawValue)
+                                    .font(.caption2.weight(.medium))
+                                    .padding(.horizontal, 6)
+                                    .padding(.vertical, 1)
+                                    .background(Color.secondary.opacity(0.14), in: Capsule())
+                                    .foregroundStyle(.secondary)
+                            }
+                            Text(file.displayPath)
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                                .truncationMode(.middle)
+                        }
+
+                        Spacer()
+
+                        Text(ByteFormatting.string(from: file.sizeBytes))
+                            .font(.subheadline.weight(.medium))
+                            .monospacedDigit()
+
+                        Button {
+                            viewModel.revealURLInFinder(file.url)
+                        } label: {
+                            Image(systemName: "folder")
+                        }
+                        .buttonStyle(.borderless)
+                    }
+                }
+                .listStyle(.inset)
+                .frame(height: 220)
+
+                HStack {
+                    Picker("Mode:", selection: $viewModel.deletionMode) {
+                        ForEach(DeletionMode.allCases) { mode in
+                            Text(mode.shortTitle).tag(mode)
+                        }
+                    }
+                    .pickerStyle(.segmented)
+                    .frame(width: 190)
+
+                    Spacer()
+
+                    Button("Abaikan", role: .cancel) {
+                        viewModel.dismissPendingTrashedApp()
+                    }
+
+                    Button("Bersihkan Sisa (\(ByteFormatting.string(from: viewModel.selectedTrashedLeftoverBytes)))") {
+                        viewModel.cleanPendingTrashedAppLeftovers()
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .tint(.orange)
+                    .disabled(viewModel.selectedTrashedLeftoverFiles.isEmpty || viewModel.isCleaning)
+                }
+            }
+        }
+        .padding(24)
+        .frame(width: 540)
     }
 }
 

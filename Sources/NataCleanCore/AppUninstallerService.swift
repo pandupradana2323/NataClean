@@ -97,7 +97,7 @@ public struct AppUninstallerService: Sendable {
                     let fallbackName = entry.deletingPathExtension().lastPathComponent
                     if fallbackName.lowercased() == "nataclean" { continue }
 
-                    let plist = readInfoPlist(for: entry)
+                    let plist = Self.readInfoPlist(for: entry)
                     let bundleID = (plist?["CFBundleIdentifier"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
                     if let bundleID {
                         let lowerID = bundleID.lowercased()
@@ -123,7 +123,7 @@ public struct AppUninstallerService: Sendable {
                         sizeBytes: bundleSize
                     )
 
-                    let supportFiles = findRelatedFiles(
+                    let supportFiles = Self.findRelatedFilesForApp(
                         appName: displayName,
                         bundleFileName: fallbackName,
                         bundleID: bundleID,
@@ -253,18 +253,18 @@ public struct AppUninstallerService: Sendable {
         }.value
     }
 
-    private func readInfoPlist(for appURL: URL) -> [String: Any]? {
+    public static func readInfoPlist(for appURL: URL) -> [String: Any]? {
         let infoURL = appURL.appendingPathComponent("Contents/Info.plist")
         guard let data = try? Data(contentsOf: infoURL) else { return nil }
         return try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any]
     }
 
-    private func findRelatedFiles(
+    public static func findRelatedFilesForApp(
         appName: String,
         bundleFileName: String,
         bundleID: String?,
         roots: ScanRoots,
-        fileManager fm: FileManager
+        fileManager fm: FileManager = FileManager()
     ) -> [AppRelatedFile] {
         var found: [AppRelatedFile] = []
         var seenCanonical: Set<String> = []

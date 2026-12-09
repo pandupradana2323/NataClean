@@ -199,3 +199,119 @@ public struct SpaceLensService: Sendable {
         }.value
     }
 }
+
+public struct SpaceLensTreemapTile: Identifiable, Hashable, Sendable {
+    public let id: String
+    public let entry: SpaceLensEntry
+    public let x: Double
+    public let y: Double
+    public let width: Double
+    public let height: Double
+    public let colorIndex: Int
+
+    public init(
+        entry: SpaceLensEntry,
+        x: Double,
+        y: Double,
+        width: Double,
+        height: Double,
+        colorIndex: Int
+    ) {
+        self.id = entry.id
+        self.entry = entry
+        self.x = x
+        self.y = y
+        self.width = width
+        self.height = height
+        self.colorIndex = colorIndex
+    }
+}
+
+public enum SpaceLensTreemapLayout {
+    public static func computeTiles(
+        entries: [SpaceLensEntry],
+        width: Double,
+        height: Double,
+        maxTiles: Int = 18
+    ) -> [SpaceLensTreemapTile] {
+        guard width > 0, height > 0 else { return [] }
+        let positive = entries
+            .filter { $0.sizeBytes > 0 }
+            .sorted { $0.sizeBytes > $1.sizeBytes }
+            .prefix(maxTiles)
+
+        let indexed = Array(positive.enumerated())
+        guard !indexed.isEmpty else { return [] }
+
+        var result: [SpaceLensTreemapTile] = []
+        partition(
+            slice: indexed[...],
+            x: 0,
+            y: 0,
+            width: width,
+            height: height,
+            into: &result
+        )
+        return result
+    }
+
+    private static func partition(
+        slice: ArraySlice<(offset: Int, element: SpaceLensEntry)>,
+        x: Double,
+        y: Double,
+        width: Double,
+        height: Double,
+        into output: inout [SpaceLensTreemapTile]
+    ) {
+        guard !slice.isEmpty, width > 0, height > 0 else { return }
+
+        if slice.count == 1, let only = slice.first {
+            output.append(
+                SpaceLensTreemapTile(
+                    entry: only.element,
+                    x: x,
+                    y: y,
+                    width: width,
+                    height: height,
+                    colorIndex: only.offset
+                )
+            )
+            return
+        }
+
+        let totalWeight = slice.reduce(Double(0)) { $0 + Double($1.element.sizeBytes) }
+        guard totalWeight > 0 else { return }
+
+        let targetHalf = totalWeight * 0.5
+        var runningWeight = 0.0
+        var splitOffset = slice.startIndex + 1
+
+        for idx in slice.indices {
+            runningWeight += Double(slice[idx].element.sizeBytes)
+            splitOffset = idx + 1
+            if runningWeight >= targetHalf || splitOffset >= slice.endIndex {
+                break
+            }
+        }
+        if splitOffset >= slice.endIndex {
+            splitOffset = slice.endIndex - 1
+        }
+
+        let firstHalf = slice[slice.startIndex..<splitOffset]
+        let secondHalf = slice[splitOffset..<slice.endIndex]
+        let firstWeight = firstHalf.reduce(Double(0)) { $0 + Double($1.element.sizeBytes) }
+        let ratio = min(0.95, max(0.05, firstWeight / totalWeight))
+
+        if width >= height {
+            let w1 = width * ratio
+            let w2 = max(0, width - w1)
+            partition(slice: firstHalf, x: x, y: y, width: w1, height: height, into: &output)
+            partition(slice: secondHalf, x: x + w1, y: y, width: w2, height: height, into: &output)
+        } else {
+            let h1 = height * ratio
+            let h2 = max(0, height - h1)
+            partition(slice: firstHalf, x: x, y: y, width: width, height: h1, into: &output)
+            partition(slice: secondHalf, x: x, y: y + h1, width: width, height: h2, into: &output)
+        }
+    }
+}

@@ -14,6 +14,7 @@ public final class ExclusionStore: @unchecked Sendable {
         static let duplicateMinSizeFilter = "nataclean.duplicateMinSizeFilter"
         static let lastBoostTimestamp = "nataclean.lastBoostTimestamp"
         static let lastBoostFreedMemoryBytes = "nataclean.lastBoostFreedMemoryBytes"
+        static let trashWatcherEnabled = "nataclean.trashWatcherEnabled"
     }
 
     private let defaults: UserDefaults
@@ -238,5 +239,20 @@ public final class ExclusionStore: @unchecked Sendable {
         lock.lock()
         defer { lock.unlock() }
         defaults.set(NSNumber(value: max(0, bytes)), forKey: Keys.lastBoostFreedMemoryBytes)
+    }
+
+    public func loadTrashWatcherEnabled() -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        guard defaults.object(forKey: Keys.trashWatcherEnabled) != nil else {
+            return true
+        }
+        return defaults.bool(forKey: Keys.trashWatcherEnabled)
+    }
+
+    public func saveTrashWatcherEnabled(_ enabled: Bool) {
+        lock.lock()
+        defer { lock.unlock() }
+        defaults.set(enabled, forKey: Keys.trashWatcherEnabled)
     }
 }

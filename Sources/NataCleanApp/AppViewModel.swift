@@ -192,6 +192,7 @@ final class AppViewModel {
             store.saveDuplicateMinSizeFilter(duplicateMinSizeFilter)
         }
     }
+    var duplicateCustomDirectory: URL?
     var isScanningDuplicates = false
     var hasScannedDuplicates = false
     var duplicateScanStatus = ""
@@ -205,6 +206,17 @@ final class AppViewModel {
     var spaceLensStatus = ""
     var spaceLensError: String?
     var spaceLensPendingTrashEntry: SpaceLensEntry?
+    var spaceLensShowTreemap = true
+
+    // Smart Trash Watcher
+    var trashWatcherEnabled: Bool {
+        didSet {
+            store.saveTrashWatcherEnabled(trashWatcherEnabled)
+        }
+    }
+    var pendingTrashedApp: TrashedAppDetection?
+    var selectedTrashedLeftoverIDs: Set<UUID> = []
+    var showingTrashedAppSheet = false
 
     // Quick Trash from Menu Bar
     var isEmptyingTrashFromMenuBar = false
@@ -224,6 +236,7 @@ final class AppViewModel {
     private let startupAgentsService = StartupAgentsService()
     private let duplicateFinderService = DuplicateFinderService()
     private let spaceLensService = SpaceLensService()
+    private let trashAppDetector = TrashAppDetector()
     private let monitorSampler = SystemMonitorSampler()
     private let store: ExclusionStore
     private let roots: ScanRoots
@@ -231,6 +244,7 @@ final class AppViewModel {
     private var duplicateScanTask: Task<Void, Never>?
     private var spaceLensTask: Task<Void, Never>?
     private var monitorTask: Task<Void, Never>?
+    private var trashWatcherTask: Task<Void, Never>?
 
     init(store: ExclusionStore = ExclusionStore(), roots: ScanRoots = .live, startMonitoring: Bool = true) {
         self.store = store
@@ -240,6 +254,7 @@ final class AppViewModel {
         self.largeFileSizeFilter = store.loadLargeFileSizeFilter()
         self.quitOnWindowClose = store.loadQuitOnWindowClose()
         self.healthRemindersEnabled = store.loadHealthRemindersEnabled()
+        self.trashWatcherEnabled = store.loadTrashWatcherEnabled()
         self.lastScanDate = store.loadLastScanDate()
         self.duplicateMinSizeFilter = store.loadDuplicateMinSizeFilter()
         self.lastBoostDate = store.loadLastBoostDate()
@@ -253,6 +268,7 @@ final class AppViewModel {
         refreshHealthReminders(allowNotification: false)
         if startMonitoring {
             startMonitoringLoop()
+            startTrashWatcherLoop()
         }
     }
 
@@ -672,6 +688,147 @@ final class AppViewModel {
             content.sound = .default
             let request = UNNotificationRequest(identifier: identifier, content: content, trigger: nil)
             UNUserNotificationCenter.current().add(request)
+        }
+    }
+
+    // MARK: - Smart Trash Watcher
+
+    func startTrashWatcherLoop() {
+        trashWatcherTask?.cancel()
+        let detector = self.trashAppDetector
+        let currentRoots = self.roots
+
+        trashWatcherTask = Task {
+            await detector.seedExistingTrash(roots: currentRoots)
+
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(5))
+                if Task.isCancelled { break }
+                let enabled = await MainActor.run { self.trashWatcherEnabled }
+                guard enabled else { continue }
+
+                let detections = await detector.checkForNewlyTrashedApps(roots: currentRoots)
+                if let latest = detections.last {
+                    await MainActor.run {
+                        self.pendingTrashedApp = latest
+                        self.selectedTrashedLeftoverIDs = Set(latest.leftoverFiles.map(\.id))
+                        self.sendTrashedAppNotificationIfAllowed(for: latest)
+                    }
+                }
+            }
+        }
+    }
+
+    private func sendTrashedAppNotificationIfAllowed(for detection: TrashedAppDetection) {
+        guard trashWatcherEnabled, isRunningInsideAppBundle() else { return }
+        requestNotificationAuthorizationIfNeeded()
+
+        let appName = detection.appName
+        let count = detection.leftoverFiles.count
+        let sizeText = ByteFormatting.string(from: detection.totalLeftoverBytes)
+        let identifier = "nataclean.trashwatcher.\(detection.id.uuidString)"
+
+        UNUserNotificationCenter.current().getNotificationSettings { settings in
+            let authorized = settings.authorizationStatus == .authorized || settings.authorizationStatus == .provisional
+            guard authorized else { return }
+            let content = UNMutableNotificationContent()
+            content.title = "Sisa Aplikasi Terdeteksi: \(appName)"
+            content.body = "Ditemukan \(count) file sisa (\(sizeText)) di ~/Library. Buka NataClean untuk membersihkannya."
+            content.sound = .default
+            let request = UNNotificationRequest(identifier: identifier, content: content, trigger: nil)
+            UNUserNotificationCenter.current().add(request)
+        }
+    }
+
+    func openTrashedAppCleanupSheet() {
+        guard pendingTrashedApp != nil else { return }
+        showingTrashedAppSheet = true
+    }
+
+    func dismissPendingTrashedApp() {
+        pendingTrashedApp = nil
+        selectedTrashedLeftoverIDs.removeAll()
+        showingTrashedAppSheet = false
+    }
+
+    func toggleTrashedLeftoverFile(_ file: AppRelatedFile) {
+        if selectedTrashedLeftoverIDs.contains(file.id) {
+            selectedTrashedLeftoverIDs.remove(file.id)
+        } else {
+            selectedTrashedLeftoverIDs.insert(file.id)
+        }
+    }
+
+    var selectedTrashedLeftoverFiles: [AppRelatedFile] {
+        guard let pending = pendingTrashedApp else { return [] }
+        return pending.leftoverFiles.filter { selectedTrashedLeftoverIDs.contains($0.id) }
+    }
+
+    var selectedTrashedLeftoverBytes: Int64 {
+        selectedTrashedLeftoverFiles.reduce(Int64(0)) { $0 + $1.sizeBytes }
+    }
+
+    func cleanPendingTrashedAppLeftovers() {
+        guard let pending = pendingTrashedApp else { return }
+        let files = selectedTrashedLeftoverFiles
+        guard !files.isEmpty, !isCleaning else { return }
+
+        showingTrashedAppSheet = false
+        isCleaning = true
+        cleanProgressCount = 0
+        cleanTotalCount = files.count
+        cleanCurrentItemName = files.first?.name ?? pending.appName
+
+        let dummyApp = InstalledApp(
+            name: pending.appName,
+            bundleIdentifier: pending.bundleIdentifier,
+            version: nil,
+            bundleURL: pending.trashedAppURL,
+            bundleSizeBytes: 0,
+            modifiedDate: nil,
+            relatedFiles: pending.leftoverFiles,
+            totalSizeBytes: pending.totalLeftoverBytes
+        )
+        let modeToUse = deletionMode
+        let currentRoots = roots
+        let service = self.uninstallerService
+
+        Task {
+            let result = await service.uninstall(
+                app: dummyApp,
+                selectedFiles: files,
+                mode: modeToUse,
+                roots: currentRoots
+            ) { current, total, name in
+                Task { @MainActor in
+                    self.cleanProgressCount = current
+                    self.cleanTotalCount = total
+                    self.cleanCurrentItemName = name
+                }
+            }
+
+            await MainActor.run {
+                if result.cleanedCount > 0 {
+                    let entry = CleanHistoryEntry(
+                        timestamp: result.timestamp,
+                        cleanedCount: result.cleanedCount,
+                        freedBytes: result.freedBytes,
+                        trashedBytes: result.trashedBytes,
+                        mode: result.mode,
+                        categories: [.appLeftovers]
+                    )
+                    self.history = self.store.appendHistory(entry)
+                    self.totalFreedEver = self.store.loadTotalFreedBytesEver()
+                }
+
+                self.lastCleanResult = result
+                self.isCleaning = false
+                self.pendingTrashedApp = nil
+                self.selectedTrashedLeftoverIDs.removeAll()
+                self.showingCleanResultSheet = true
+                self.refreshDiskSpace()
+                self.refreshMonitorNow()
+            }
         }
     }
 
@@ -1201,6 +1358,24 @@ final class AppViewModel {
 
     // MARK: - Duplicate Finder
 
+    func setDuplicateCustomDirectory(_ url: URL?) {
+        duplicateCustomDirectory = url
+        duplicateGroups = []
+        selectedDuplicateFileIDs.removeAll()
+        hasScannedDuplicates = false
+        duplicateSelectionNotice = nil
+        if url != nil {
+            scanDuplicates()
+        }
+    }
+
+    func cancelDuplicateScan() {
+        duplicateScanTask?.cancel()
+        duplicateScanTask = nil
+        isScanningDuplicates = false
+        duplicateScanStatus = ""
+    }
+
     func scanDuplicates() {
         guard !isScanningDuplicates && !isCleaning else { return }
         duplicateScanTask?.cancel()
@@ -1212,12 +1387,14 @@ final class AppViewModel {
         let currentRoots = roots
         let currentExclusions = Set(excludedPaths)
         let minSize = duplicateMinSizeFilter.rawValue
+        let customDirs = duplicateCustomDirectory.map { [$0] }
 
         duplicateScanTask = Task {
             let groups = await service.scanDuplicates(
                 roots: currentRoots,
                 excludedPaths: currentExclusions,
-                minSizeBytes: minSize
+                minSizeBytes: minSize,
+                customDirectories: customDirs
             ) { status in
                 Task { @MainActor in
                     self.duplicateScanStatus = status
@@ -1283,6 +1460,7 @@ final class AppViewModel {
         let modeToUse = deletionMode
         let currentRoots = roots
         let currentExclusions = Set(excludedPaths)
+        let customDirs = duplicateCustomDirectory.map { [$0] }
         let service = self.duplicateFinderService
 
         Task {
@@ -1291,7 +1469,8 @@ final class AppViewModel {
                 groups: currentGroups,
                 mode: modeToUse,
                 roots: currentRoots,
-                excludedPaths: currentExclusions
+                excludedPaths: currentExclusions,
+                customDirectories: customDirs
             ) { current, total, name in
                 Task { @MainActor in
                     self.cleanProgressCount = current
@@ -1385,27 +1564,32 @@ final class AppViewModel {
     func spaceLensGoUp() {
         let homeCanonical = PathSafetyGuard.canonicalPath(roots.homeDirectory)
         let currentCanonical = PathSafetyGuard.canonicalPath(spaceLensCurrentURL)
-        guard currentCanonical != homeCanonical else { return }
+        guard currentCanonical != homeCanonical && currentCanonical != "/" else { return }
         let parent = spaceLensCurrentURL.deletingLastPathComponent()
-        let parentCanonical = PathSafetyGuard.canonicalPath(parent)
-        if parentCanonical == homeCanonical || parentCanonical.hasPrefix(homeCanonical + "/") {
-            scanSpaceLens(at: parent)
-        } else {
-            scanSpaceLens(at: roots.homeDirectory)
-        }
+        scanSpaceLens(at: parent)
     }
 
     func spaceLensBreadcrumbs() -> [URL] {
         let homeCanonical = PathSafetyGuard.canonicalPath(roots.homeDirectory)
         let currentCanonical = PathSafetyGuard.canonicalPath(spaceLensCurrentURL)
-        var crumbs: [URL] = [roots.homeDirectory]
-        if currentCanonical.hasPrefix(homeCanonical + "/") {
-            let rel = String(currentCanonical.dropFirst(homeCanonical.count + 1))
-            var cursor = roots.homeDirectory
-            for part in rel.split(separator: "/").map(String.init) {
-                cursor = cursor.appendingPathComponent(part, isDirectory: true)
-                crumbs.append(cursor)
+        if currentCanonical == homeCanonical || currentCanonical.hasPrefix(homeCanonical + "/") {
+            var crumbs: [URL] = [roots.homeDirectory]
+            if currentCanonical.hasPrefix(homeCanonical + "/") {
+                let rel = String(currentCanonical.dropFirst(homeCanonical.count + 1))
+                var cursor = roots.homeDirectory
+                for part in rel.split(separator: "/").map(String.init) {
+                    cursor = cursor.appendingPathComponent(part, isDirectory: true)
+                    crumbs.append(cursor)
+                }
             }
+            return crumbs
+        }
+
+        var crumbs: [URL] = [URL(fileURLWithPath: "/", isDirectory: true)]
+        var cursor = URL(fileURLWithPath: "/", isDirectory: true)
+        for part in currentCanonical.split(separator: "/").map(String.init) {
+            cursor = cursor.appendingPathComponent(part, isDirectory: true)
+            crumbs.append(cursor)
         }
         return crumbs
     }

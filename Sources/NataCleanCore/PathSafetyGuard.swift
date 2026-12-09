@@ -617,4 +617,42 @@ public enum PathSafetyGuard {
         }
         return .success(())
     }
+
+    public static func validateDuplicateDeletion(
+        url: URL,
+        allowedRoots: [URL],
+        roots: ScanRoots,
+        excludedPaths: Set<String>
+    ) -> Result<Void, SafetyError> {
+        if isSymbolicLink(url) {
+            return .failure(.symlinkRejected)
+        }
+        if isExcluded(url: url, excludedPaths: excludedPaths) {
+            return .failure(.excludedByUser)
+        }
+
+        let itemCanonical = canonicalParentAndLeaf(url)
+        if itemCanonical.hasPrefix("/System/") || itemCanonical.hasPrefix("/Library/") || itemCanonical.hasPrefix("/Applications/") {
+            return .failure(.systemOrUserFolderProtected)
+        }
+
+        let allowedCanonicalRoots = allowedRoots.map { canonicalPath($0) }
+        if allowedCanonicalRoots.contains(itemCanonical) {
+            return .failure(.rootDirectoryProtected)
+        }
+        guard allowedCanonicalRoots.contains(where: { itemCanonical.hasPrefix($0 + "/") }) else {
+            return .failure(.outsideAllowedRoot)
+        }
+
+        var isDir: ObjCBool = false
+        if FileManager.default.fileExists(atPath: url.path, isDirectory: &isDir), isDir.boolValue {
+            return .failure(.directoryNotAllowedForLargeFile)
+        }
+        if let values = try? url.resourceValues(forKeys: [.isDirectoryKey, .isPackageKey]),
+           values.isDirectory == true || values.isPackage == true {
+            return .failure(.directoryNotAllowedForLargeFile)
+        }
+
+        return .success(())
+    }
 }

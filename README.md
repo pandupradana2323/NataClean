@@ -10,7 +10,7 @@
 
 # Native macOS Cleaner & Performance Monitor
 
-<code>npx nataclean</code> · <code>v3.1.3</code>
+<code>npx nataclean</code> · <code>v3.2.0</code>
 
 [npm](https://www.npmjs.com/package/nataclean) · [Download](https://github.com/pandupradana2323/NataClean/releases/latest) · [Fitur](#fitur) · [Install](#install) · [Update](#update) · [Build](#build-dari-source) · [Keamanan](#keamanan) · [FAQ](#faq)
 
@@ -38,8 +38,9 @@ Setiap modul dirancang agar cepat dijalankan dan tetap menjaga file penting teta
 | Top Aplikasi & Proses | Daftar proses teratas berdasarkan penggunaan CPU dan RAM dengan tombol Tutup / Force Quit yang aman | Mencari aplikasi yang membebani Mac |
 | Sampah Harian & Deep Clean | Pindai dan bersihkan 10 kategori cache, log, installer lama, sampah developer, hingga Time Machine snapshots | Pembersihan rutin dan deep clean |
 | Uninstall & Reset Aplikasi | Hapus `.app` beserta seluruh sisa di `~/Library`, atau reset pengaturan/cache saja tanpa menghapus aplikasi | Menghapus atau mereset aplikasi bersih |
-| Space Lens | Peta ukuran folder dan file terbesar di direktori pengguna dengan navigasi *drill-down* dan pindah ke Trash | Menemukan pemakan storage tersembunyi |
-| File Duplikat | Deteksi file kembar via ukuran + hash parsial + hash `SHA-256` penuh; minimal 1 salinan asli selalu aman | Membersihkan file ganda di folder kerja |
+| Smart Trash Watcher | Pantau `~/.Trash` secara otomatis saat aplikasi `.app` dibuang lewat Finder dan tawarkan pembersihan file sisanya | Pembersihan sisa otomatis ala AppCleaner |
+| Space Lens | Peta visual *Treemap* interaktif & daftar ukuran folder/file terbesar dengan *drill-down* dan pindah ke Trash | Menemukan pemakan storage tersembunyi |
+| File Duplikat | Deteksi file kembar (`> 100 KB` hingga `> 50 MB`) di folder pengguna atau folder pilihan via `SHA-256`; minimal 1 salinan selalu aman | Membersihkan file ganda di folder kerja |
 | Item Startup | Kelola `LaunchAgents` pihak ketiga di `~/Library` dan `/Library` dengan toggle aktif/nonaktif | Mengurangi aplikasi yang jalan saat login |
 
 <details>
@@ -86,7 +87,7 @@ curl -fsSL https://raw.githubusercontent.com/pandupradana2323/NataClean/main/scr
 
 ### Download Installer DMG
 
-Unduh `NataClean-3.1.3-universal.dmg` (mendukung Apple Silicon & Intel, macOS 14+) dari halaman [GitHub Releases](https://github.com/pandupradana2323/NataClean/releases/latest):
+Unduh `NataClean-3.2.0-universal.dmg` (mendukung Apple Silicon & Intel, macOS 14+) dari halaman [GitHub Releases](https://github.com/pandupradana2323/NataClean/releases/latest):
 
 1. Buka file `.dmg`, lalu tarik `NataClean.app` ke folder **Applications** (jangan dijalankan langsung dari dalam `.dmg`).
 2. Karena aplikasi belum di-notarize dengan sertifikat Apple Developer berbayar, pada pembukaan pertama pilih **Open Anyway** di **System Settings → Privacy & Security**, atau jalankan sekali di Terminal:

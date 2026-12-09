@@ -70,10 +70,18 @@ struct SettingsView: View {
     }
 
     private var healthRemindersCard: some View {
-        settingsCard(title: "Pengingat Kesehatan Mac", icon: "bell.badge") {
+        settingsCard(title: "Pengingat Kesehatan & Smart Watcher", icon: "bell.badge") {
             Toggle("Tampilkan pengingat & notifikasi macOS otomatis", isOn: $viewModel.healthRemindersEnabled)
 
             Text("Memberi peringatan jika sisa storage di bawah 15 GB, tekanan RAM tinggi (≥ 85%), Tempat Sampah menumpuk, atau belum melakukan scan lebih dari 7 hari.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+
+            Divider()
+
+            Toggle("Smart Trash Watcher — Deteksi otomatis sisa aplikasi saat dibuang ke Trash", isOn: $viewModel.trashWatcherEnabled)
+
+            Text("Saat kamu membuang aplikasi (.app) ke Trash lewat Finder, NataClean otomatis memeriksa sisa file-nya di ~/Library dan menawarkan pembersihan.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }
@@ -108,7 +116,7 @@ struct SettingsView: View {
         settingsCard(title: "Tentang NataClean", icon: "sparkles") {
             HStack {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("NataClean v3.1.3")
+                    Text("NataClean v3.2.0")
                         .font(.headline)
                     Text("Universal Binary (Apple Silicon & Intel) • macOS 14+")
                         .font(.caption)

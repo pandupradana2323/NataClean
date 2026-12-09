@@ -683,7 +683,14 @@ struct MenuBarPopoverView: View {
                 }
 
                 VStack(alignment: .leading, spacing: 4) {
-                    if viewModel.isScanning {
+                    if let detected = viewModel.pendingTrashedApp {
+                        Text("Sisa \(detected.appName) terdeteksi")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(.white)
+                        Text("\(detected.leftoverFiles.count) file sisa (\(ByteFormatting.string(from: detected.totalLeftoverBytes))) masih ada di ~/Library.")
+                            .font(.caption)
+                            .foregroundStyle(.white.opacity(0.75))
+                    } else if viewModel.isScanning {
                         Text("Sedang memindai Mac...")
                             .font(.subheadline.weight(.semibold))
                             .foregroundStyle(.white)
@@ -713,7 +720,17 @@ struct MenuBarPopoverView: View {
 
                     HStack {
                         Spacer()
-                        if viewModel.hasScannedOnce && viewModel.selectedSafeTrashItemsCount > 0 && !viewModel.isScanning {
+                        if viewModel.pendingTrashedApp != nil {
+                            glossy3DButton(
+                                "Tinjau & Bersihkan",
+                                topColor: Color(red: 0.98, green: 0.64, blue: 0.20),
+                                bottomColor: Color(red: 0.80, green: 0.38, blue: 0.10),
+                                disabled: false
+                            ) {
+                                openMainApp()
+                                viewModel.openTrashedAppCleanupSheet()
+                            }
+                        } else if viewModel.hasScannedOnce && viewModel.selectedSafeTrashItemsCount > 0 && !viewModel.isScanning {
                             glossy3DButton(
                                 "Bersihkan Aman",
                                 topColor: Color(red: 0.16, green: 0.72, blue: 0.98),
@@ -840,7 +857,30 @@ struct MenuBarPopoverView: View {
                     Label("Uninstall Aplikasi", systemImage: "shippingbox.and.arrow.backward")
                 }
 
+                Button {
+                    viewModel.selectedSection = .spaceLens
+                    openMainApp()
+                } label: {
+                    Label("Space Lens", systemImage: "square.grid.2x2")
+                }
+
+                Button {
+                    viewModel.selectedSection = .duplicates
+                    openMainApp()
+                } label: {
+                    Label("File Duplikat", systemImage: "doc.on.doc")
+                }
+
                 Divider()
+
+                Button {
+                    viewModel.trashWatcherEnabled.toggle()
+                } label: {
+                    Label(
+                        viewModel.trashWatcherEnabled ? "Nonaktifkan Smart Trash Watcher" : "Aktifkan Smart Trash Watcher",
+                        systemImage: viewModel.trashWatcherEnabled ? "checkmark.circle.fill" : "eye"
+                    )
+                }
 
                 Button {
                     viewModel.toggleLaunchAtLogin()
@@ -860,7 +900,7 @@ struct MenuBarPopoverView: View {
 
                 Divider()
 
-                Button("NataClean v3.1.3") {}
+                Button("NataClean v3.2.0") {}
                     .disabled(true)
 
                 Button("Keluar NataClean") {

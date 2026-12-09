@@ -2,6 +2,7 @@ import CryptoKit
 import Foundation
 
 public enum DuplicateMinSizeFilter: Int64, CaseIterable, Identifiable, Codable, Sendable {
+    case over100KB = 100_000
     case over1MB = 1_000_000
     case over10MB = 10_000_000
     case over50MB = 50_000_000
@@ -10,6 +11,8 @@ public enum DuplicateMinSizeFilter: Int64, CaseIterable, Identifiable, Codable, 
 
     public var title: String {
         switch self {
+        case .over100KB:
+            return "> 100 KB"
         case .over1MB:
             return "> 1 MB"
         case .over10MB:
@@ -90,11 +93,12 @@ public struct DuplicateFinderService: Sendable {
         roots: ScanRoots = .live,
         excludedPaths: Set<String> = [],
         minSizeBytes: Int64 = DuplicateMinSizeFilter.over1MB.rawValue,
+        customDirectories: [URL]? = nil,
         onProgress: @escaping @Sendable (String) -> Void = { _ in }
     ) async -> [DuplicateGroup] {
         await Task.detached(priority: .userInitiated) {
             let fm = FileManager()
-            let searchDirs = [roots.downloads, roots.desktop, roots.documents, roots.movies]
+            let searchDirs = customDirectories ?? [roots.downloads, roots.desktop, roots.documents, roots.movies]
             onProgress("Mengumpulkan daftar file...")
             let sizeBuckets = Self.collectSizeBuckets(
                 searchDirs: searchDirs,
@@ -185,6 +189,7 @@ public struct DuplicateFinderService: Sendable {
         mode: DeletionMode,
         roots: ScanRoots = .live,
         excludedPaths: Set<String> = [],
+        customDirectories: [URL]? = nil,
         onProgress: @escaping @Sendable (Int, Int, String) -> Void = { _, _, _ in }
     ) async -> CleanResult {
         let customTrashHandler = self.trashHandler
@@ -271,12 +276,22 @@ public struct DuplicateFinderService: Sendable {
                 if Task.isCancelled { break }
                 onProgress(index + 1, total, file.name)
 
-                let validation = PathSafetyGuard.validateDeletion(
-                    itemURL: file.url,
-                    category: .largeFiles,
-                    roots: roots,
-                    excludedPaths: excludedPaths
-                )
+                let validation: Result<Void, SafetyError>
+                if let customDirectories {
+                    validation = PathSafetyGuard.validateDuplicateDeletion(
+                        url: file.url,
+                        allowedRoots: customDirectories,
+                        roots: roots,
+                        excludedPaths: excludedPaths
+                    )
+                } else {
+                    validation = PathSafetyGuard.validateDeletion(
+                        itemURL: file.url,
+                        category: .largeFiles,
+                        roots: roots,
+                        excludedPaths: excludedPaths
+                    )
+                }
                 if case .failure(let safetyError) = validation {
                     failures.append(
                         CleanItemFailure(
