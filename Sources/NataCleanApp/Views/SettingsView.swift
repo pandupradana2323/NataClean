@@ -108,7 +108,7 @@ struct SettingsView: View {
         settingsCard(title: "Tentang NataClean", icon: "sparkles") {
             HStack {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("NataClean v3.1.0")
+                    Text("NataClean v3.1.1")
                         .font(.headline)
                     Text("Universal Binary (Apple Silicon & Intel) • macOS 14+")
                         .font(.caption)

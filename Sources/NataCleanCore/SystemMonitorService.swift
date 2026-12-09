@@ -356,33 +356,35 @@ public enum SystemMonitorService {
 
     public static func runSpeedTest() async -> Result<SpeedTestResult, Error> {
         await Task.detached(priority: .userInitiated) {
-            let process = Process()
-            process.executableURL = URL(fileURLWithPath: "/usr/bin/networkQuality")
-            process.arguments = ["-c", "-M", "8"]
-            let stdout = Pipe()
-            let stderr = Pipe()
-            process.standardOutput = stdout
-            process.standardError = stderr
-
-            do {
-                try process.run()
-                process.waitUntilExit()
-                let data = stdout.fileHandleForReading.readDataToEndOfFile()
-                if process.terminationStatus == 0, let parsed = parseNetworkQualityJSON(data: data) {
-                    return .success(parsed)
-                }
-                let errText = String(data: stderr.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8)?
-                    .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            let res = ProcessRunner.run(
+                executable: "/usr/bin/networkQuality",
+                arguments: ["-c", "-M", "8"],
+                timeoutSeconds: 45
+            )
+            if let launchError = res.launchError {
+                return .failure(launchError)
+            }
+            if res.timedOut {
                 return .failure(
                     NSError(
                         domain: "SystemMonitorService",
-                        code: Int(process.terminationStatus),
-                        userInfo: [NSLocalizedDescriptionKey: errText.isEmpty ? "Gagal mengukur kecepatan internet." : errText]
+                        code: -1,
+                        userInfo: [NSLocalizedDescriptionKey: "Tes kecepatan jaringan melebihi batas waktu."]
                     )
                 )
-            } catch {
-                return .failure(error)
             }
+            if res.exitCode == 0, let parsed = parseNetworkQualityJSON(data: res.stdout) {
+                return .success(parsed)
+            }
+            let errText = String(data: res.stderr, encoding: .utf8)?
+                .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            return .failure(
+                NSError(
+                    domain: "SystemMonitorService",
+                    code: Int(res.exitCode),
+                    userInfo: [NSLocalizedDescriptionKey: errText.isEmpty ? "Gagal mengukur kecepatan internet." : errText]
+                )
+            )
         }.value
     }
 
@@ -640,18 +642,10 @@ public actor SystemMonitorSampler {
     }
 
     private func runCommandData(executable: String, arguments: [String]) -> Data {
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: executable)
-        process.arguments = arguments
-        let pipe = Pipe()
-        process.standardOutput = pipe
-        process.standardError = Pipe()
-        do {
-            try process.run()
-            process.waitUntilExit()
-            return pipe.fileHandleForReading.readDataToEndOfFile()
-        } catch {
+        let res = ProcessRunner.run(executable: executable, arguments: arguments, timeoutSeconds: 10)
+        guard res.launchError == nil, !res.timedOut else {
             return Data()
         }
+        return res.stdout
     }
 }

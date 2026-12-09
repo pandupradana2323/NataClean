@@ -164,22 +164,12 @@ public enum SystemBoostService {
 
     public static func fetchTopProcesses(limit: Int = 10) async -> (byCPU: [ProcessUsageInfo], byMemory: [ProcessUsageInfo]) {
         await Task.detached(priority: .userInitiated) {
-            let process = Process()
-            process.executableURL = URL(fileURLWithPath: "/bin/ps")
-            process.arguments = ["-axo", "pid=,pcpu=,rss=,comm="]
-            let stdout = Pipe()
-            process.standardOutput = stdout
-            process.standardError = Pipe()
-
-            let output: String
-            do {
-                try process.run()
-                process.waitUntilExit()
-                let data = stdout.fileHandleForReading.readDataToEndOfFile()
-                output = String(data: data, encoding: .utf8) ?? ""
-            } catch {
-                output = ""
-            }
+            let res = ProcessRunner.run(
+                executable: "/bin/ps",
+                arguments: ["-axo", "pid=,pcpu=,rss=,comm="],
+                timeoutSeconds: 10
+            )
+            let output = res.launchError == nil ? (String(data: res.stdout, encoding: .utf8) ?? "") : ""
 
             let parsed = parseTopProcesses(psOutput: output)
             let cappedLimit = max(1, limit)
@@ -364,30 +354,31 @@ public enum SystemBoostService {
 
     private static func runNonAdminCommand(executable: String, arguments: [String]) async -> Result<Void, Error> {
         await Task.detached(priority: .userInitiated) {
-            let process = Process()
-            process.executableURL = URL(fileURLWithPath: executable)
-            process.arguments = arguments
-            process.standardOutput = Pipe()
-            let stderr = Pipe()
-            process.standardError = stderr
-            do {
-                try process.run()
-                process.waitUntilExit()
-                if process.terminationStatus == 0 {
-                    return .success(())
-                }
-                let errMsg = String(data: stderr.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8)?
-                    .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            let res = ProcessRunner.run(executable: executable, arguments: arguments, timeoutSeconds: 15)
+            if let launchError = res.launchError {
+                return .failure(launchError)
+            }
+            if res.timedOut {
                 return .failure(
                     NSError(
                         domain: "SystemBoostService",
-                        code: Int(process.terminationStatus),
-                        userInfo: [NSLocalizedDescriptionKey: errMsg.isEmpty ? "Perintah gagal dijalankan." : errMsg]
+                        code: -1,
+                        userInfo: [NSLocalizedDescriptionKey: "Perintah melebihi batas waktu."]
                     )
                 )
-            } catch {
-                return .failure(error)
             }
+            if res.exitCode == 0 {
+                return .success(())
+            }
+            let errMsg = String(data: res.stderr, encoding: .utf8)?
+                .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            return .failure(
+                NSError(
+                    domain: "SystemBoostService",
+                    code: Int(res.exitCode),
+                    userInfo: [NSLocalizedDescriptionKey: errMsg.isEmpty ? "Perintah gagal dijalankan." : errMsg]
+                )
+            )
         }.value
     }
 }

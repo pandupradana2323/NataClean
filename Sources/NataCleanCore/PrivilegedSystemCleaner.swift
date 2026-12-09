@@ -215,51 +215,45 @@ public enum PrivilegedSystemCleaner {
     }
 
     private static func runAdminShellScript(_ shellCommand: String) -> Result<String, Error> {
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: "/usr/bin/osascript")
-        process.arguments = [
-            "-e", "on run argv",
-            "-e", "do shell script (item 1 of argv) with administrator privileges",
-            "-e", "end run",
-            shellCommand
-        ]
+        let res = ProcessRunner.run(
+            executable: "/usr/bin/osascript",
+            arguments: [
+                "-e", "on run argv",
+                "-e", "do shell script (item 1 of argv) with administrator privileges",
+                "-e", "end run",
+                shellCommand
+            ],
+            timeoutSeconds: nil
+        )
+        if let launchError = res.launchError {
+            return .failure(launchError)
+        }
 
-        let stdoutPipe = Pipe()
-        let stderrPipe = Pipe()
-        process.standardOutput = stdoutPipe
-        process.standardError = stderrPipe
+        let stdout = String(data: res.stdout, encoding: .utf8) ?? ""
+        let stderr = String(data: res.stderr, encoding: .utf8) ?? ""
 
-        do {
-            try process.run()
-            process.waitUntilExit()
-            let stdout = String(data: stdoutPipe.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8) ?? ""
-            let stderr = String(data: stderrPipe.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8) ?? ""
+        if res.exitCode == 0 {
+            return .success(stdout.trimmingCharacters(in: .whitespacesAndNewlines))
+        }
 
-            if process.terminationStatus == 0 {
-                return .success(stdout.trimmingCharacters(in: .whitespacesAndNewlines))
-            }
-
-            let lowerErr = stderr.lowercased()
-            if lowerErr.contains("-128") || lowerErr.contains("user canceled") || lowerErr.contains("user cancelled") {
-                return .failure(
-                    NSError(
-                        domain: "PrivilegedSystemCleaner",
-                        code: -128,
-                        userInfo: [NSLocalizedDescriptionKey: "Dibatalkan oleh pengguna."]
-                    )
-                )
-            }
-
-            let msg = stderr.trimmingCharacters(in: .whitespacesAndNewlines)
+        let lowerErr = stderr.lowercased()
+        if lowerErr.contains("-128") || lowerErr.contains("user canceled") || lowerErr.contains("user cancelled") {
             return .failure(
                 NSError(
                     domain: "PrivilegedSystemCleaner",
-                    code: Int(process.terminationStatus),
-                    userInfo: [NSLocalizedDescriptionKey: msg.isEmpty ? "Gagal menjalankan perintah administrator." : msg]
+                    code: -128,
+                    userInfo: [NSLocalizedDescriptionKey: "Dibatalkan oleh pengguna."]
                 )
             )
-        } catch {
-            return .failure(error)
         }
+
+        let msg = stderr.trimmingCharacters(in: .whitespacesAndNewlines)
+        return .failure(
+            NSError(
+                domain: "PrivilegedSystemCleaner",
+                code: Int(res.exitCode),
+                userInfo: [NSLocalizedDescriptionKey: msg.isEmpty ? "Gagal menjalankan perintah administrator." : msg]
+            )
+        )
     }
 }

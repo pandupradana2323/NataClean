@@ -615,7 +615,7 @@ struct MenuBarPopoverView: View {
 
                 Divider()
 
-                Button("NataClean v3.1.0") {}
+                Button("NataClean v3.1.1") {}
                     .disabled(true)
 
                 Button("Keluar NataClean") {

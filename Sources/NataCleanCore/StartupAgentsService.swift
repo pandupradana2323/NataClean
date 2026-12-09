@@ -234,46 +234,29 @@ public struct StartupAgentsService: Sendable {
     }
 
     private static func runLaunchctlOutput(_ arguments: [String]) -> String {
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: "/bin/launchctl")
-        process.arguments = arguments
-        let stdout = Pipe()
-        process.standardOutput = stdout
-        process.standardError = Pipe()
-        do {
-            try process.run()
-            process.waitUntilExit()
-            let data = stdout.fileHandleForReading.readDataToEndOfFile()
-            return String(data: data, encoding: .utf8) ?? ""
-        } catch {
+        let res = ProcessRunner.run(executable: "/bin/launchctl", arguments: arguments, timeoutSeconds: 10)
+        guard res.launchError == nil, !res.timedOut else {
             return ""
         }
+        return String(data: res.stdout, encoding: .utf8) ?? ""
     }
 
     private static func runLaunchctl(_ arguments: [String]) -> Result<Void, Error> {
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: "/bin/launchctl")
-        process.arguments = arguments
-        process.standardOutput = Pipe()
-        let stderr = Pipe()
-        process.standardError = stderr
-        do {
-            try process.run()
-            process.waitUntilExit()
-            if process.terminationStatus == 0 {
-                return .success(())
-            }
-            let msg = String(data: stderr.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8)?
-                .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-            return .failure(
-                NSError(
-                    domain: "StartupAgentsService",
-                    code: Int(process.terminationStatus),
-                    userInfo: [NSLocalizedDescriptionKey: msg.isEmpty ? "Gagal memperbarui status Startup Agent." : msg]
-                )
-            )
-        } catch {
-            return .failure(error)
+        let res = ProcessRunner.run(executable: "/bin/launchctl", arguments: arguments, timeoutSeconds: 10)
+        if let launchError = res.launchError {
+            return .failure(launchError)
         }
+        if res.exitCode == 0 {
+            return .success(())
+        }
+        let msg = String(data: res.stderr, encoding: .utf8)?
+            .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return .failure(
+            NSError(
+                domain: "StartupAgentsService",
+                code: Int(res.exitCode),
+                userInfo: [NSLocalizedDescriptionKey: msg.isEmpty ? "Gagal memperbarui status Startup Agent." : msg]
+            )
+        )
     }
 }

@@ -463,20 +463,15 @@ public enum DeepCleanScanners {
     }
 
     private static func runTmutilListLocalSnapshots() -> String {
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: "/usr/bin/tmutil")
-        process.arguments = ["listlocalsnapshots", "/"]
-        let pipe = Pipe()
-        process.standardOutput = pipe
-        process.standardError = Pipe()
-        do {
-            try process.run()
-            process.waitUntilExit()
-            let data = pipe.fileHandleForReading.readDataToEndOfFile()
-            return String(data: data, encoding: .utf8) ?? ""
-        } catch {
+        let res = ProcessRunner.run(
+            executable: "/usr/bin/tmutil",
+            arguments: ["listlocalsnapshots", "/"],
+            timeoutSeconds: 15
+        )
+        guard res.launchError == nil, !res.timedOut else {
             return ""
         }
+        return String(data: res.stdout, encoding: .utf8) ?? ""
     }
 
     private static func parseSnapshotDate(_ dateString: String) -> Date? {

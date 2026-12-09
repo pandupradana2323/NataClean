@@ -277,4 +277,31 @@ struct V31FeaturesTests {
         #expect(store.loadLastBoostDate() == boostDate)
         #expect(store.loadLastBoostFreedMemoryBytes() == 750_000_000)
     }
+
+    @Test("ProcessRunner drains large >256KB stdout without pipe deadlock")
+    func processRunnerLargeOutputNoDeadlock() {
+        let res = ProcessRunner.run(
+            executable: "/bin/sh",
+            arguments: ["-c", "yes '0123456789abcdef0123456789abcdef' | head -n 9000"],
+            timeoutSeconds: 10
+        )
+        #expect(res.launchError == nil)
+        #expect(!res.timedOut)
+        #expect(res.exitCode == 0)
+        #expect(res.stdout.count > 250_000)
+    }
+
+    @Test("ProcessRunner enforces timeoutSeconds on hanging process")
+    func processRunnerEnforcesTimeout() {
+        let start = Date()
+        let res = ProcessRunner.run(
+            executable: "/bin/sleep",
+            arguments: ["5"],
+            timeoutSeconds: 0.4
+        )
+        let elapsed = Date().timeIntervalSince(start)
+        #expect(res.launchError == nil)
+        #expect(res.timedOut)
+        #expect(elapsed < 3.0)
+    }
 }
