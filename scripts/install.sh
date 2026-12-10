@@ -4,6 +4,11 @@ set -euo pipefail
 REPO="pandupradana2323/NataClean"
 API_URL="https://api.github.com/repos/${REPO}/releases/latest"
 
+# Global cleanup state so EXIT/INT/TERM traps can always read it under `set -u`
+CLEANUP_TMP_DIR=""
+CLEANUP_MOUNT_DIR=""
+CLEANUP_MOUNTED="false"
+
 copy_app_bundle() {
     ditto "$1" "$2"
 }
@@ -41,6 +46,53 @@ quit_running_nataclean() {
     sleep 0.5
     pkill -x NataClean 2>/dev/null || true
     sleep 0.3
+}
+
+fetch_release_json() {
+    curl -fsSL -H "Accept: application/vnd.github+json" "$API_URL"
+}
+
+download_dmg() {
+    local dmg_url="$1"
+    local dmg_path="$2"
+    curl -fL --progress-bar "$dmg_url" -o "$dmg_path"
+}
+
+attach_dmg() {
+    local dmg_path="$1"
+    local mount_dir="$2"
+    hdiutil attach "$dmg_path" -nobrowse -readonly -mountpoint "$mount_dir" >/dev/null
+}
+
+detach_dmg() {
+    local mount_dir="${1:-}"
+    if [[ -n "$mount_dir" ]]; then
+        hdiutil detach "$mount_dir" -quiet 2>/dev/null || hdiutil detach "$mount_dir" -force -quiet 2>/dev/null || true
+    fi
+}
+
+cleanup_installer_temp() {
+    if [[ "${CLEANUP_MOUNTED:-false}" == "true" && -n "${CLEANUP_MOUNT_DIR:-}" ]]; then
+        detach_dmg "$CLEANUP_MOUNT_DIR"
+        CLEANUP_MOUNTED="false"
+    fi
+    if [[ -n "${CLEANUP_TMP_DIR:-}" && -d "${CLEANUP_TMP_DIR:-}" ]]; then
+        rm -rf "$CLEANUP_TMP_DIR"
+        CLEANUP_TMP_DIR=""
+    fi
+}
+
+resolve_dest_dir() {
+    local dest_dir="/Applications"
+    if [[ ! -w "$dest_dir" ]]; then
+        dest_dir="$HOME/Applications"
+        mkdir -p "$dest_dir"
+    fi
+    printf '%s' "$dest_dir"
+}
+
+open_installed_app() {
+    open "$1"
 }
 
 install_app_atomically() {
@@ -104,7 +156,7 @@ main() {
 
     echo "==> Mengambil info rilis NataClean terbaru..."
     local release_json
-    release_json="$(curl -fsSL -H "Accept: application/vnd.github+json" "$API_URL")"
+    release_json="$(fetch_release_json)"
 
     local dmg_url version
     dmg_url="$(printf '%s' "$release_json" | /usr/bin/python3 -c '
@@ -127,44 +179,33 @@ print(json.load(sys.stdin).get("tag_name", "").lstrip("v"))
         exit 1
     fi
 
-    local tmp_dir mount_dir dmg_path mounted
-    tmp_dir="$(mktemp -d)"
-    mount_dir="$tmp_dir/mnt"
-    dmg_path="$tmp_dir/NataClean.dmg"
-    mounted=false
+    CLEANUP_TMP_DIR="$(mktemp -d)"
+    CLEANUP_MOUNT_DIR="$CLEANUP_TMP_DIR/mnt"
+    local dmg_path="$CLEANUP_TMP_DIR/NataClean.dmg"
+    CLEANUP_MOUNTED="false"
+    trap cleanup_installer_temp EXIT INT TERM
 
-    cleanup() {
-        if [[ "$mounted" == "true" ]]; then
-            hdiutil detach "$mount_dir" -quiet 2>/dev/null || true
-        fi
-        rm -rf "$tmp_dir"
-    }
-    trap cleanup EXIT
-
-    mkdir -p "$mount_dir"
+    mkdir -p "$CLEANUP_MOUNT_DIR"
     echo "==> Mengunduh NataClean v${version}..."
-    curl -fL --progress-bar "$dmg_url" -o "$dmg_path"
+    download_dmg "$dmg_url" "$dmg_path"
 
     echo "==> Membuka DMG..."
-    hdiutil attach "$dmg_path" -nobrowse -readonly -mountpoint "$mount_dir" >/dev/null
-    mounted=true
+    attach_dmg "$dmg_path" "$CLEANUP_MOUNT_DIR"
+    CLEANUP_MOUNTED="true"
 
-    if [[ ! -d "$mount_dir/NataClean.app" ]]; then
+    if [[ ! -d "$CLEANUP_MOUNT_DIR/NataClean.app" ]]; then
         echo "Error: NataClean.app tidak ditemukan di dalam DMG." >&2
         exit 1
     fi
 
-    local dest_dir="/Applications"
-    if [[ ! -w "$dest_dir" ]]; then
-        dest_dir="$HOME/Applications"
-        mkdir -p "$dest_dir"
-    fi
+    local dest_dir
+    dest_dir="$(resolve_dest_dir)"
     local dest_app="$dest_dir/NataClean.app"
 
-    install_app_atomically "$mount_dir/NataClean.app" "$dest_app"
+    install_app_atomically "$CLEANUP_MOUNT_DIR/NataClean.app" "$dest_app"
 
     echo "Berhasil! NataClean v${version} terpasang di $dest_app."
-    open "$dest_app"
+    open_installed_app "$dest_app"
 }
 
 if [[ "${NATACLEAN_INSTALL_LIB_ONLY:-0}" != "1" ]]; then

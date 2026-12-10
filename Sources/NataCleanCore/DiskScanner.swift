@@ -32,7 +32,7 @@ public struct DiskScanner: Sendable {
 
         for category in categories {
             if Task.isCancelled { break }
-            onProgress("Memindai \(category.title)...")
+            onProgress(L10n.tr("Memindai \(category.title)...", "Scanning \(category.title)..."))
             let result = await scan(
                 category: category,
                 roots: roots,
@@ -175,7 +175,10 @@ public struct DiskScanner: Sendable {
                 items: [],
                 totalBytes: 0,
                 permissionDenied: denied,
-                errorMessage: denied ? "Izin akses ditolak untuk \(roots.displayPath(for: directory))." : error.localizedDescription
+                errorMessage: denied ? L10n.tr(
+                    "Izin akses ditolak untuk \(roots.displayPath(for: directory)).",
+                    "Access denied for \(roots.displayPath(for: directory))."
+                ) : error.localizedDescription
             )
         }
 

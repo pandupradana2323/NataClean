@@ -86,7 +86,7 @@ public struct DiskCleaner: Sendable {
             return standardResult
         }
 
-        onProgress(standardItems.count + 1, total, "Meminta izin Administrator...")
+        onProgress(standardItems.count + 1, total, L10n.tr("Meminta izin Administrator...", "Requesting Administrator permission..."))
         let adminResult = await PrivilegedSystemCleaner.cleanPrivileged(
             items: adminItems,
             roots: roots,

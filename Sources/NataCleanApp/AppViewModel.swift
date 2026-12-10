@@ -12,6 +12,7 @@ enum SidebarSection: Hashable, Identifiable {
     case uninstaller
     case spaceLens
     case duplicates
+    case devArtifacts
     case startupAgents
     case category(JunkCategory)
     case exclusions
@@ -30,6 +31,8 @@ enum SidebarSection: Hashable, Identifiable {
             return "spaceLens"
         case .duplicates:
             return "duplicates"
+        case .devArtifacts:
+            return "devArtifacts"
         case .startupAgents:
             return "startupAgents"
         case .category(let cat):
@@ -50,6 +53,14 @@ enum ItemSortOrder: String, CaseIterable, Identifiable {
     case name = "Nama"
 
     var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .largest: return L10n.tr("Terbesar", "Largest")
+        case .newest: return L10n.tr("Terbaru", "Newest")
+        case .name: return L10n.tr("Nama", "Name")
+        }
+    }
 }
 
 enum ProcessSortTab: String, CaseIterable, Identifiable {
@@ -57,6 +68,13 @@ enum ProcessSortTab: String, CaseIterable, Identifiable {
     case memory = "RAM Tertinggi"
 
     var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .cpu: return L10n.tr("CPU Tertinggi", "Highest CPU")
+        case .memory: return L10n.tr("RAM Tertinggi", "Highest RAM")
+        }
+    }
 }
 
 struct HealthReminder: Identifiable, Hashable {
@@ -91,6 +109,24 @@ final class AppViewModel {
     var lastScanDate: Date?
     var resultsByCategory: [JunkCategory: CategoryScanResult] = [:]
     var selectedItemIDs: Set<UUID> = []
+
+    var appLanguage: AppLanguage {
+        didSet {
+            L10n.language = appLanguage
+            store.saveAppLanguage(appLanguage)
+            refreshHealthReminders(allowNotification: false)
+        }
+    }
+
+    var appAppearance: AppAppearance {
+        didSet {
+            store.saveAppAppearance(appAppearance)
+        }
+    }
+
+    var globalSearchText = ""
+    var isCommandPaletteOpen = false
+    var showingNotificationsPopover = false
 
     var deletionMode: DeletionMode {
         didSet {
@@ -222,11 +258,44 @@ final class AppViewModel {
     var isEmptyingTrashFromMenuBar = false
     var trashMenuBarMessage: String?
 
+    // Dev & Proyek (Dormant Artifacts, iOS Backups, Docker)
+    var projectArtifacts: [DevArtifactItem] = []
+    var iosBackups: [DevArtifactItem] = []
+    var iosBackupsPermissionDenied = false
+    var iosBackupsError: String?
+    var selectedDevArtifactIDs: Set<UUID> = []
+    var dormantAgeFilter: DormantAgeFilter = .olderThan30Days
+    var devArtifactsCustomDirectory: URL?
+    var isScanningDevArtifacts = false
+    var hasScannedDevArtifacts = false
+    var devArtifactsScanStatus = ""
+    var showingDevArtifactsConfirmation = false
+    var dockerStatus: DockerDiskStatus?
+    var isCheckingDocker = false
+    var isPruningDocker = false
+    var dockerActionMessage: String?
+    var pendingDockerPrune: DockerPruneKind?
+
+    // macOS Maintenance Toolkit & Sleep Assertions
+    var runningMaintenanceAction: MaintenanceAction?
+    var lastMaintenanceResult: MaintenanceActionResult?
+    var pendingConfirmMaintenanceAction: MaintenanceAction?
+    var sleepAssertions: [SleepAssertionInfo] = []
+    var isLoadingSleepAssertions = false
+    var showAllSleepAssertions = false
+
+    // In-App Update Checker
+    var isCheckingUpdates = false
+    var updateCheckResult: UpdateCheckResult?
+    var updateCheckError: String?
+    var copiedUpdateCommand = false
+
     var diskSpace: DiskSpaceInfo = .empty
     var needsFullDiskAccess = false
     var excludedPaths: [String] = []
     var history: [CleanHistoryEntry] = []
     var totalFreedEver: Int64 = 0
+    var isTotalFreedLegacyEstimate = false
     var searchText = ""
     var sortOrder: ItemSortOrder = .largest
 
@@ -236,6 +305,7 @@ final class AppViewModel {
     private let startupAgentsService = StartupAgentsService()
     private let duplicateFinderService = DuplicateFinderService()
     private let spaceLensService = SpaceLensService()
+    private let devArtifactsService = DevArtifactsService()
     private let trashAppDetector = TrashAppDetector()
     private let monitorSampler = SystemMonitorSampler()
     private let store: ExclusionStore
@@ -243,12 +313,17 @@ final class AppViewModel {
     private var scanTask: Task<Void, Never>?
     private var duplicateScanTask: Task<Void, Never>?
     private var spaceLensTask: Task<Void, Never>?
+    private var devArtifactsTask: Task<Void, Never>?
     private var monitorTask: Task<Void, Never>?
     private var trashWatcherTask: Task<Void, Never>?
 
     init(store: ExclusionStore = ExclusionStore(), roots: ScanRoots = .live, startMonitoring: Bool = true) {
         self.store = store
         self.roots = roots
+        let loadedLanguage = store.loadAppLanguage()
+        L10n.language = loadedLanguage
+        self.appLanguage = loadedLanguage
+        self.appAppearance = store.loadAppAppearance()
         self.deletionMode = store.loadPreferredDeletionMode()
         self.installerAgeFilter = store.loadInstallerAgeFilter()
         self.largeFileSizeFilter = store.loadLargeFileSizeFilter()
@@ -262,7 +337,9 @@ final class AppViewModel {
         self.spaceLensCurrentURL = roots.homeDirectory
         self.excludedPaths = store.loadExcludedPaths()
         self.history = store.loadHistory()
-        self.totalFreedEver = store.loadTotalFreedBytesEver()
+        let freedSummary = store.loadTotalFreedSummary()
+        self.totalFreedEver = freedSummary.totalFreedBytes
+        self.isTotalFreedLegacyEstimate = freedSummary.isLegacyEstimate
         self.isLaunchAtLoginEnabled = SMAppService.mainApp.status == .enabled
         refreshDiskSpace()
         refreshHealthReminders(allowNotification: false)
@@ -270,6 +347,10 @@ final class AppViewModel {
             startMonitoringLoop()
             startTrashWatcherLoop()
         }
+    }
+
+    func t(_ id: String, _ en: String) -> String {
+        L10n.tr(id, en, language: appLanguage)
     }
 
     func hasScanned(_ category: JunkCategory) -> Bool {
@@ -389,6 +470,12 @@ final class AppViewModel {
         needsFullDiskAccess = DiskSpaceService.needsFullDiskAccessHint(roots: roots)
     }
 
+    private func refreshTotalFreedSummary() {
+        let summary = store.loadTotalFreedSummary()
+        totalFreedEver = summary.totalFreedBytes
+        isTotalFreedLegacyEstimate = summary.isLegacyEstimate
+    }
+
     // MARK: - Live Monitoring
 
     func startMonitoringLoop() {
@@ -458,7 +545,7 @@ final class AppViewModel {
                 self.systemSnapshot = snap
                 switch outcome {
                 case .success:
-                    self.memoryActionMessage = "Memori cache dibebaskan."
+                    self.memoryActionMessage = self.t("Memori cache dibebaskan.", "Cache memory freed.")
                 case .failure(let error):
                     self.memoryActionMessage = error.localizedDescription
                 }
@@ -482,7 +569,10 @@ final class AppViewModel {
             }
         } catch {
             isLaunchAtLoginEnabled = SMAppService.mainApp.status == .enabled
-            launchAtLoginMessage = "Gagal mengubah Login Item (pastikan NataClean terpasang di /Applications): \(error.localizedDescription)"
+            launchAtLoginMessage = t(
+                "Gagal mengubah Login Item (pastikan NataClean terpasang di /Applications): \(error.localizedDescription)",
+                "Failed to update Login Item (ensure NataClean is installed in /Applications): \(error.localizedDescription)"
+            )
         }
     }
 
@@ -492,7 +582,7 @@ final class AppViewModel {
         guard !isBoosting && !isPurgingMemory else { return }
         let opts = useCustomOptions ? boostOptions : SystemBoostOptions()
         isBoosting = true
-        boostStatusText = "Mempersiapkan Boost Performa..."
+        boostStatusText = t("Mempersiapkan Boost Performa...", "Preparing Performance Boost...")
         let sampler = self.monitorSampler
 
         Task {
@@ -519,7 +609,7 @@ final class AppViewModel {
                     self.store.saveLastBoostFreedMemoryBytes(result.memoryFreedBytes)
                     self.memoryActionMessage = result.memoryFreedBytes > 0
                         ? "Boost: +\(ByteFormatting.string(from: result.memoryFreedBytes))"
-                        : "Sistem disegarkan."
+                        : self.t("Sistem disegarkan.", "System refreshed.")
                 }
                 self.refreshHealthReminders(allowNotification: false)
             }
@@ -541,7 +631,10 @@ final class AppViewModel {
 
     func terminateProcess(_ process: ProcessUsageInfo, force: Bool) {
         guard !process.isProtectedSystemProcess else {
-            processActionMessage = "Proses sistem \(process.name) dilindungi."
+            processActionMessage = t(
+                "Proses sistem \(process.name) dilindungi.",
+                "System process \(process.name) is protected."
+            )
             return
         }
         processActionMessage = nil
@@ -554,20 +647,68 @@ final class AppViewModel {
         if !handledByAppKit {
             let signal = force ? SIGKILL : SIGTERM
             if kill(process.pid, signal) != 0 {
-                processActionMessage = "Tidak dapat menutup \(process.name) (PID \(process.pid))."
+                processActionMessage = t(
+                    "Tidak dapat menutup \(process.name) (PID \(process.pid)).",
+                    "Unable to quit \(process.name) (PID \(process.pid))."
+                )
             } else {
-                processActionMessage = "\(process.name) diminta berhenti."
+                processActionMessage = t(
+                    "\(process.name) diminta berhenti.",
+                    "\(process.name) was asked to quit."
+                )
             }
         } else {
-            processActionMessage = "\(process.name) ditutup."
+            processActionMessage = t("\(process.name) ditutup.", "\(process.name) closed.")
         }
 
         Task {
             try? await Task.sleep(for: .milliseconds(600))
             await MainActor.run {
                 self.refreshTopProcesses()
+                self.refreshSleepAssertions()
             }
         }
+    }
+
+    // MARK: - macOS Maintenance Toolkit & Sleep Assertions
+
+    func runMaintenanceAction(_ action: MaintenanceAction) {
+        guard runningMaintenanceAction == nil else { return }
+        pendingConfirmMaintenanceAction = nil
+        runningMaintenanceAction = action
+        lastMaintenanceResult = nil
+
+        Task {
+            let result = await MaintenanceService.runAction(action)
+            await MainActor.run {
+                self.runningMaintenanceAction = nil
+                self.lastMaintenanceResult = result
+            }
+        }
+    }
+
+    func refreshSleepAssertions() {
+        guard !isLoadingSleepAssertions else { return }
+        isLoadingSleepAssertions = true
+        Task {
+            let items = await MaintenanceService.fetchSleepAssertions()
+            await MainActor.run {
+                self.sleepAssertions = items
+                self.isLoadingSleepAssertions = false
+            }
+        }
+    }
+
+    func terminateSleepAssertionProcess(_ assertion: SleepAssertionInfo, force: Bool) {
+        let process = ProcessUsageInfo(
+            pid: assertion.pid,
+            name: assertion.processName,
+            executablePath: assertion.processName,
+            cpuPercent: 0,
+            memoryBytes: 0,
+            isProtectedSystemProcess: assertion.isProtectedSystemProcess
+        )
+        terminateProcess(process, force: force)
     }
 
     // MARK: - Health Reminders & Local Notifications
@@ -603,8 +744,14 @@ final class AppViewModel {
             reminders.append(
                 HealthReminder(
                     id: "low_disk",
-                    title: "Ruang Storage Hampir Penuh (\(ByteFormatting.string(from: diskSpace.availableBytes)) tersisa)",
-                    subtitle: "Jalankan Deep Scan atau cek Space Lens untuk membebaskan ruang disk.",
+                    title: t(
+                        "Ruang Storage Hampir Penuh (\(ByteFormatting.string(from: diskSpace.availableBytes)) tersisa)",
+                        "Storage Almost Full (\(ByteFormatting.string(from: diskSpace.availableBytes)) left)"
+                    ),
+                    subtitle: t(
+                        "Jalankan Deep Scan atau cek Space Lens untuk membebaskan ruang disk.",
+                        "Run Deep Scan or check Space Lens to free up disk space."
+                    ),
                     severity: diskSpace.availableBytes < 10_000_000_000 ? .critical : .warning,
                     actionTitle: "Deep Scan",
                     actionKind: .deepScan
@@ -616,10 +763,16 @@ final class AppViewModel {
             reminders.append(
                 HealthReminder(
                     id: "high_memory",
-                    title: "Tekanan RAM Tinggi (\(systemSnapshot.memory.pressurePercent)%)",
-                    subtitle: "Gunakan Instan Boost Performa untuk membebaskan cache memori yang tidak aktif.",
+                    title: t(
+                        "Tekanan RAM Tinggi (\(systemSnapshot.memory.pressurePercent)%)",
+                        "High RAM Pressure (\(systemSnapshot.memory.pressurePercent)%)"
+                    ),
+                    subtitle: t(
+                        "Gunakan Instan Boost Performa untuk membebaskan cache memori yang tidak aktif.",
+                        "Use Instant Performance Boost to free inactive memory cache."
+                    ),
                     severity: systemSnapshot.memory.pressurePercent >= 90 ? .critical : .warning,
-                    actionTitle: "Boost Sekarang",
+                    actionTitle: t("Boost Sekarang", "Boost Now"),
                     actionKind: .boost
                 )
             )
@@ -629,10 +782,16 @@ final class AppViewModel {
             reminders.append(
                 HealthReminder(
                     id: "large_trash",
-                    title: "Tempat Sampah Menumpuk (\(ByteFormatting.string(from: scannedTrashBytes)))",
-                    subtitle: "Kosongkan Tempat Sampah agar ruang penyimpanan kembali lega.",
+                    title: t(
+                        "Tempat Sampah Menumpuk (\(ByteFormatting.string(from: scannedTrashBytes)))",
+                        "Trash Is Filling Up (\(ByteFormatting.string(from: scannedTrashBytes)))"
+                    ),
+                    subtitle: t(
+                        "Kosongkan Tempat Sampah agar ruang penyimpanan kembali lega.",
+                        "Empty Trash to reclaim storage space."
+                    ),
                     severity: .warning,
-                    actionTitle: "Lihat Trash",
+                    actionTitle: t("Lihat Trash", "View Trash"),
                     actionKind: .emptyTrash
                 )
             )
@@ -643,10 +802,15 @@ final class AppViewModel {
             reminders.append(
                 HealthReminder(
                     id: "stale_scan",
-                    title: lastScanDate == nil ? "Belum Pernah Scan Sampah" : "Sudah Lebih dari 7 Hari Sejak Scan Terakhir",
-                    subtitle: "Pemindaian rutin membantu mencegah penumpukan cache dan installer lama.",
+                    title: lastScanDate == nil
+                        ? t("Belum Pernah Scan Sampah", "No Junk Scan Run Yet")
+                        : t("Sudah Lebih dari 7 Hari Sejak Scan Terakhir", "Over 7 Days Since Last Scan"),
+                    subtitle: t(
+                        "Pemindaian rutin membantu mencegah penumpukan cache dan installer lama.",
+                        "Regular scans help prevent cache buildup and stale installers."
+                    ),
                     severity: .warning,
-                    actionTitle: "Scan Sekarang",
+                    actionTitle: t("Scan Sekarang", "Scan Now"),
                     actionKind: .deepScan
                 )
             )
@@ -791,6 +955,7 @@ final class AppViewModel {
         )
         let modeToUse = deletionMode
         let currentRoots = roots
+        let currentExclusions = Set(excludedPaths)
         let service = self.uninstallerService
 
         Task {
@@ -798,7 +963,8 @@ final class AppViewModel {
                 app: dummyApp,
                 selectedFiles: files,
                 mode: modeToUse,
-                roots: currentRoots
+                roots: currentRoots,
+                excludedPaths: currentExclusions
             ) { current, total, name in
                 Task { @MainActor in
                     self.cleanProgressCount = current
@@ -818,7 +984,7 @@ final class AppViewModel {
                         categories: [.appLeftovers]
                     )
                     self.history = self.store.appendHistory(entry)
-                    self.totalFreedEver = self.store.loadTotalFreedBytesEver()
+                    self.refreshTotalFreedSummary()
                 }
 
                 self.lastCleanResult = result
@@ -1068,7 +1234,7 @@ final class AppViewModel {
                         categories: affectedCategories
                     )
                     self.history = self.store.appendHistory(entry)
-                    self.totalFreedEver = self.store.loadTotalFreedBytesEver()
+                    self.refreshTotalFreedSummary()
                 }
 
                 self.lastCleanResult = result
@@ -1150,7 +1316,7 @@ final class AppViewModel {
                         categories: [.trash]
                     )
                     self.history = self.store.appendHistory(entry)
-                    self.totalFreedEver = self.store.loadTotalFreedBytesEver()
+                    self.refreshTotalFreedSummary()
                 }
                 self.isEmptyingTrashFromMenuBar = false
                 self.trashMenuBarMessage = cleanRes.cleanedCount > 0
@@ -1231,6 +1397,19 @@ final class AppViewModel {
         selectedUninstallFileIDs.contains(file.id)
     }
 
+    func uninstallExclusionReason(for file: AppRelatedFile) -> String? {
+        let validation = PathSafetyGuard.validateAppUninstallFile(
+            url: file.url,
+            kind: file.kind,
+            roots: roots,
+            excludedPaths: Set(excludedPaths)
+        )
+        if case .failure(let safetyError) = validation {
+            return safetyError.localizedDescription
+        }
+        return nil
+    }
+
     func requestUninstall(resetOnly: Bool) {
         guard selectedApp != nil && !isUninstalling && !isScanningApps else { return }
         uninstallAsResetOnly = resetOnly
@@ -1259,6 +1438,7 @@ final class AppViewModel {
 
         let modeToUse = deletionMode
         let currentRoots = roots
+        let currentExclusions = Set(excludedPaths)
         let service = self.uninstallerService
         let wasResetOnly = uninstallAsResetOnly
 
@@ -1267,7 +1447,8 @@ final class AppViewModel {
                 app: app,
                 selectedFiles: filesToRemove,
                 mode: modeToUse,
-                roots: currentRoots
+                roots: currentRoots,
+                excludedPaths: currentExclusions
             ) { current, total, name in
                 Task { @MainActor in
                     self.cleanProgressCount = current
@@ -1287,7 +1468,7 @@ final class AppViewModel {
                         categories: [.appLeftovers]
                     )
                     self.history = self.store.appendHistory(entry)
-                    self.totalFreedEver = self.store.loadTotalFreedBytesEver()
+                    self.refreshTotalFreedSummary()
                 }
 
                 self.lastCleanResult = result
@@ -1510,7 +1691,7 @@ final class AppViewModel {
                         categories: [.largeFiles]
                     )
                     self.history = self.store.appendHistory(entry)
-                    self.totalFreedEver = self.store.loadTotalFreedBytesEver()
+                    self.refreshTotalFreedSummary()
                 }
 
                 self.lastCleanResult = result
@@ -1675,5 +1856,274 @@ final class AppViewModel {
         if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles") {
             NSWorkspace.shared.open(url)
         }
+    }
+
+    // MARK: - Dev & Proyek (Dormant Artifacts, iOS Backups, Docker)
+
+    var allDevArtifacts: [DevArtifactItem] {
+        projectArtifacts + iosBackups
+    }
+
+    var selectedDevArtifacts: [DevArtifactItem] {
+        allDevArtifacts.filter { selectedDevArtifactIDs.contains($0.id) }
+    }
+
+    var selectedDevArtifactBytes: Int64 {
+        selectedDevArtifacts.reduce(Int64(0)) { $0 + $1.sizeBytes }
+    }
+
+    var totalDevArtifactsBytes: Int64 {
+        allDevArtifacts.reduce(Int64(0)) { $0 + $1.sizeBytes }
+    }
+
+    var allowedDevArtifactProjectRoots: [URL] {
+        if let custom = devArtifactsCustomDirectory {
+            return [custom]
+        }
+        return DevArtifactsService.defaultProjectRoots(roots: roots)
+    }
+
+    func chooseDevArtifactsFolder() {
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = false
+        panel.canChooseDirectories = true
+        panel.allowsMultipleSelection = false
+        panel.message = t(
+            "Pilih folder proyek untuk memindai artefak build (node_modules, .venv, target, .build).",
+            "Choose a project folder to scan build artifacts (node_modules, .venv, target, .build)."
+        )
+        if panel.runModal() == .OK, let url = panel.url {
+            devArtifactsCustomDirectory = url
+            scanDevArtifacts()
+        }
+    }
+
+    func resetDevArtifactsFolder() {
+        devArtifactsCustomDirectory = nil
+        scanDevArtifacts()
+    }
+
+    func scanDevArtifacts() {
+        guard !isScanningDevArtifacts && !isCleaning else { return }
+        devArtifactsTask?.cancel()
+        isScanningDevArtifacts = true
+        devArtifactsScanStatus = t("Memindai artefak proyek & backup iOS...", "Scanning project artifacts & iOS backups...")
+
+        let service = self.devArtifactsService
+        let currentRoots = roots
+        let currentExclusions = Set(excludedPaths)
+        let targetDirs = allowedDevArtifactProjectRoots
+        let minDays = dormantAgeFilter.rawValue
+
+        devArtifactsTask = Task {
+            async let projectsTask = service.scanProjectArtifacts(
+                directories: targetDirs,
+                minDormantDays: minDays,
+                roots: currentRoots,
+                excludedPaths: currentExclusions
+            ) { status in
+                Task { @MainActor in
+                    self.devArtifactsScanStatus = status
+                }
+            }
+            async let backupsTask = service.scanIOSBackups(
+                roots: currentRoots,
+                excludedPaths: currentExclusions
+            )
+            async let dockerTask = service.checkDockerDiskUsage()
+
+            let (projects, backupsRes, docker) = await (projectsTask, backupsTask, dockerTask)
+
+            guard !Task.isCancelled else {
+                await MainActor.run {
+                    self.isScanningDevArtifacts = false
+                    self.devArtifactsScanStatus = ""
+                }
+                return
+            }
+
+            await MainActor.run {
+                self.projectArtifacts = projects
+                self.iosBackups = backupsRes.items
+                self.iosBackupsPermissionDenied = backupsRes.permissionDenied
+                self.iosBackupsError = backupsRes.errorMessage
+                self.dockerStatus = docker
+                self.selectedDevArtifactIDs.removeAll()
+                self.hasScannedDevArtifacts = true
+                self.isScanningDevArtifacts = false
+                self.devArtifactsScanStatus = ""
+            }
+        }
+    }
+
+    func cancelDevArtifactsScan() {
+        devArtifactsTask?.cancel()
+        devArtifactsTask = nil
+        isScanningDevArtifacts = false
+        devArtifactsScanStatus = ""
+    }
+
+    func toggleDevArtifact(_ item: DevArtifactItem) {
+        if selectedDevArtifactIDs.contains(item.id) {
+            selectedDevArtifactIDs.remove(item.id)
+        } else {
+            selectedDevArtifactIDs.insert(item.id)
+        }
+    }
+
+    func selectAllProjectArtifacts() {
+        for item in projectArtifacts {
+            selectedDevArtifactIDs.insert(item.id)
+        }
+    }
+
+    func clearDevArtifactSelection() {
+        selectedDevArtifactIDs.removeAll()
+    }
+
+    func excludeDevArtifact(_ item: DevArtifactItem) {
+        excludedPaths = store.addExcludedPath(item.url.path)
+        selectedDevArtifactIDs.remove(item.id)
+        projectArtifacts.removeAll { $0.id == item.id }
+        iosBackups.removeAll { $0.id == item.id }
+    }
+
+    func performDevArtifactClean() {
+        let itemsToClean = selectedDevArtifacts
+        guard !itemsToClean.isEmpty, !isCleaning, !isScanningDevArtifacts else { return }
+
+        showingDevArtifactsConfirmation = false
+        isCleaning = true
+        cleanProgressCount = 0
+        cleanTotalCount = itemsToClean.count
+        cleanCurrentItemName = itemsToClean.first?.projectName ?? ""
+
+        let service = self.devArtifactsService
+        let allowedRoots = allowedDevArtifactProjectRoots
+        let modeToUse = deletionMode
+        let currentRoots = roots
+        let currentExclusions = Set(excludedPaths)
+
+        Task {
+            let result = await service.removeArtifacts(
+                itemsToClean,
+                allowedProjectRoots: allowedRoots,
+                mode: modeToUse,
+                roots: currentRoots,
+                excludedPaths: currentExclusions,
+                onProgress: { current, total, name in
+                    Task { @MainActor in
+                        self.cleanProgressCount = current
+                        self.cleanTotalCount = total
+                        self.cleanCurrentItemName = name
+                    }
+                }
+            )
+
+            await MainActor.run {
+                let failedPaths = Set(result.failures.map(\.path))
+                let succeededIDs = Set(
+                    itemsToClean
+                        .filter { !failedPaths.contains($0.displayPath) }
+                        .map(\.id)
+                )
+                self.projectArtifacts.removeAll { succeededIDs.contains($0.id) }
+                self.iosBackups.removeAll { succeededIDs.contains($0.id) }
+                self.selectedDevArtifactIDs.subtract(succeededIDs)
+
+                if result.cleanedCount > 0 {
+                    let entry = CleanHistoryEntry(
+                        timestamp: result.timestamp,
+                        cleanedCount: result.cleanedCount,
+                        freedBytes: result.freedBytes,
+                        trashedBytes: result.trashedBytes,
+                        mode: result.mode,
+                        categories: [.developerCaches]
+                    )
+                    self.history = self.store.appendHistory(entry)
+                    self.refreshTotalFreedSummary()
+                }
+
+                self.lastCleanResult = result
+                self.isCleaning = false
+                self.showingCleanResultSheet = true
+                self.refreshDiskSpace()
+                self.refreshMonitorNow()
+            }
+        }
+    }
+
+    func refreshDockerStatus() {
+        guard !isCheckingDocker else { return }
+        isCheckingDocker = true
+        let service = self.devArtifactsService
+        Task {
+            let status = await service.checkDockerDiskUsage()
+            await MainActor.run {
+                self.dockerStatus = status
+                self.isCheckingDocker = false
+            }
+        }
+    }
+
+    func pruneDocker(_ kind: DockerPruneKind) {
+        guard !isPruningDocker else { return }
+        isPruningDocker = true
+        dockerActionMessage = nil
+        let service = self.devArtifactsService
+        Task {
+            let outcome = await service.pruneDocker(kind)
+            let updatedStatus = await service.checkDockerDiskUsage()
+            await MainActor.run {
+                self.isPruningDocker = false
+                self.dockerStatus = updatedStatus
+                switch outcome {
+                case .success(let message):
+                    self.dockerActionMessage = message
+                case .failure(let error):
+                    self.dockerActionMessage = error.localizedDescription
+                }
+                self.refreshDiskSpace()
+            }
+        }
+    }
+
+    // MARK: - In-App Update Checker
+
+    func checkForUpdates() {
+        guard !isCheckingUpdates else { return }
+        isCheckingUpdates = true
+        updateCheckError = nil
+        copiedUpdateCommand = false
+
+        Task {
+            let outcome = await UpdateCheckerService.checkLatestRelease()
+            await MainActor.run {
+                self.isCheckingUpdates = false
+                switch outcome {
+                case .success(let result):
+                    self.updateCheckResult = result
+                    self.updateCheckError = nil
+                case .failure(let error):
+                    self.updateCheckError = error.localizedDescription
+                }
+            }
+        }
+    }
+
+    func openUpdateReleasePage() {
+        guard let url = updateCheckResult?.releaseURL else { return }
+        NSWorkspace.shared.open(url)
+    }
+
+    func downloadLatestDMG() {
+        guard let url = updateCheckResult?.dmgDownloadURL ?? updateCheckResult?.releaseURL else { return }
+        NSWorkspace.shared.open(url)
+    }
+
+    func copyNpxUpdateCommand() {
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString("npx nataclean", forType: .string)
+        copiedUpdateCommand = true
     }
 }

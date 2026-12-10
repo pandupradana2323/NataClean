@@ -1,10 +1,22 @@
 import Foundation
 
+public struct FreedBytesSummary: Sendable, Equatable {
+    public let totalFreedBytes: Int64
+    public let isLegacyEstimate: Bool
+
+    public init(totalFreedBytes: Int64, isLegacyEstimate: Bool) {
+        self.totalFreedBytes = totalFreedBytes
+        self.isLegacyEstimate = isLegacyEstimate
+    }
+}
+
 public final class ExclusionStore: @unchecked Sendable {
     private enum Keys {
         static let excludedPaths = "nataclean.excludedPaths"
         static let history = "nataclean.history"
         static let totalFreedBytesEver = "nataclean.totalFreedBytesEver"
+        static let freedBytesAccountingVersion = "nataclean.freedBytesAccountingVersion"
+        static let hasLegacyFreedEstimate = "nataclean.hasLegacyFreedEstimate"
         static let preferredDeletionMode = "nataclean.preferredDeletionMode"
         static let installerAgeFilter = "nataclean.installerAgeFilter"
         static let largeFileSizeFilter = "nataclean.largeFileSizeFilter"
@@ -15,6 +27,8 @@ public final class ExclusionStore: @unchecked Sendable {
         static let lastBoostTimestamp = "nataclean.lastBoostTimestamp"
         static let lastBoostFreedMemoryBytes = "nataclean.lastBoostFreedMemoryBytes"
         static let trashWatcherEnabled = "nataclean.trashWatcherEnabled"
+        static let appLanguage = "nataclean.appLanguage"
+        static let appAppearance = "nataclean.appAppearance"
     }
 
     private let defaults: UserDefaults
@@ -65,6 +79,7 @@ public final class ExclusionStore: @unchecked Sendable {
     public func appendHistory(_ entry: CleanHistoryEntry) -> [CleanHistoryEntry] {
         lock.lock()
         defer { lock.unlock() }
+        _ = evaluateLegacyEstimateIfNeededLocked()
         var current: [CleanHistoryEntry] = []
         if let data = defaults.data(forKey: Keys.history),
            let decoded = try? JSONDecoder().decode([CleanHistoryEntry].self, from: data) {
@@ -85,16 +100,50 @@ public final class ExclusionStore: @unchecked Sendable {
     public func clearHistory() {
         lock.lock()
         defer { lock.unlock() }
+        _ = evaluateLegacyEstimateIfNeededLocked()
         defaults.removeObject(forKey: Keys.history)
     }
 
     public func loadTotalFreedBytesEver() -> Int64 {
+        loadTotalFreedSummary().totalFreedBytes
+    }
+
+    public func loadTotalFreedSummary() -> FreedBytesSummary {
         lock.lock()
         defer { lock.unlock() }
-        if let num = defaults.object(forKey: Keys.totalFreedBytesEver) as? NSNumber {
-            return num.int64Value
+        let total = (defaults.object(forKey: Keys.totalFreedBytesEver) as? NSNumber)?.int64Value ?? 0
+        let isLegacy = evaluateLegacyEstimateIfNeededLocked()
+        return FreedBytesSummary(totalFreedBytes: total, isLegacyEstimate: isLegacy)
+    }
+
+    private func evaluateLegacyEstimateIfNeededLocked() -> Bool {
+        let version = defaults.integer(forKey: Keys.freedBytesAccountingVersion)
+        if version >= 2 {
+            return defaults.bool(forKey: Keys.hasLegacyFreedEstimate)
         }
-        return 0
+
+        let total = (defaults.object(forKey: Keys.totalFreedBytesEver) as? NSNumber)?.int64Value ?? 0
+        var entries: [CleanHistoryEntry] = []
+        if let data = defaults.data(forKey: Keys.history),
+           let decoded = try? JSONDecoder().decode([CleanHistoryEntry].self, from: data) {
+            entries = decoded
+        }
+
+        let isLegacy: Bool
+        if total <= 0 {
+            isLegacy = false
+        } else if entries.contains(where: { $0.mode == .moveToTrash && $0.freedBytes > 0 && $0.trashedBytes == 0 }) {
+            isLegacy = true
+        } else if entries.count >= maxHistoryEntries {
+            isLegacy = true
+        } else {
+            let historyFreedSum = entries.reduce(Int64(0)) { $0 + max(0, $1.freedBytes) }
+            isLegacy = historyFreedSum != total
+        }
+
+        defaults.set(2, forKey: Keys.freedBytesAccountingVersion)
+        defaults.set(isLegacy, forKey: Keys.hasLegacyFreedEstimate)
+        return isLegacy
     }
 
     public func loadPreferredDeletionMode() -> DeletionMode {
@@ -254,5 +303,37 @@ public final class ExclusionStore: @unchecked Sendable {
         lock.lock()
         defer { lock.unlock() }
         defaults.set(enabled, forKey: Keys.trashWatcherEnabled)
+    }
+
+    public func loadAppLanguage() -> AppLanguage {
+        lock.lock()
+        defer { lock.unlock() }
+        guard let raw = defaults.string(forKey: Keys.appLanguage),
+              let language = AppLanguage(rawValue: raw) else {
+            return .indonesian
+        }
+        return language
+    }
+
+    public func saveAppLanguage(_ language: AppLanguage) {
+        lock.lock()
+        defer { lock.unlock() }
+        defaults.set(language.rawValue, forKey: Keys.appLanguage)
+    }
+
+    public func loadAppAppearance() -> AppAppearance {
+        lock.lock()
+        defer { lock.unlock() }
+        guard let raw = defaults.string(forKey: Keys.appAppearance),
+              let appearance = AppAppearance(rawValue: raw) else {
+            return .light
+        }
+        return appearance
+    }
+
+    public func saveAppAppearance(_ appearance: AppAppearance) {
+        lock.lock()
+        defer { lock.unlock() }
+        defaults.set(appearance.rawValue, forKey: Keys.appAppearance)
     }
 }

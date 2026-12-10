@@ -4,52 +4,69 @@ import SwiftUI
 
 struct StartupAgentsView: View {
     @Bindable var viewModel: AppViewModel
+    @Environment(\.colorScheme) private var colorScheme
+
+    private var palette: SpatialPalette {
+        SpatialPalette(colorScheme: colorScheme)
+    }
 
     var body: some View {
-        VStack(spacing: 0) {
-            headerBar
-            Divider()
+        VStack(spacing: 14) {
+            headerCard
+                .padding(.horizontal, 20)
+                .padding(.top, 20)
 
             if let msg = viewModel.startupAgentActionMessage {
                 HStack(spacing: 8) {
                     Image(systemName: "info.circle.fill")
-                        .foregroundStyle(Color.accentColor)
+                        .foregroundStyle(palette.spatialBlue)
                     Text(msg)
                         .font(.caption)
+                        .foregroundStyle(palette.primaryInk)
                     Spacer()
                 }
-                .padding(.horizontal, 20)
+                .padding(.horizontal, 14)
                 .padding(.vertical, 8)
-                .background(Color.accentColor.opacity(0.08))
-                Divider()
+                .background(palette.spatialBlue.opacity(0.12), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .padding(.horizontal, 20)
             }
 
             if viewModel.isScanningStartupAgents {
                 VStack(spacing: 12) {
                     ProgressView()
-                    Text("Memindai LaunchAgents pihak ketiga...")
+                    Text(viewModel.t("Memindai LaunchAgents pihak ketiga...", "Scanning third-party LaunchAgents..."))
                         .font(.subheadline)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(palette.secondaryInk)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if viewModel.startupAgents.isEmpty {
-                ContentUnavailableView {
-                    Label("Tidak Ada Item Startup", systemImage: "power")
-                } description: {
-                    Text("Tidak ditemukan LaunchAgents pihak ketiga di ~/Library/LaunchAgents atau /Library/LaunchAgents.")
-                } actions: {
-                    Button("Scan Ulang") {
+                SpatialEmptyState(
+                    title: viewModel.t("Tidak Ada Item Startup", "No Startup Items"),
+                    systemImage: "power",
+                    description: viewModel.t(
+                        "Tidak ditemukan LaunchAgents pihak ketiga di ~/Library/LaunchAgents atau /Library/LaunchAgents.",
+                        "No third-party LaunchAgents found in ~/Library/LaunchAgents or /Library/LaunchAgents."
+                    ),
+                    iconTint: palette.spatialGreen
+                ) {
+                    Button(viewModel.t("Scan Ulang", "Rescan")) {
                         viewModel.scanStartupAgents()
                     }
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(SpatialPillButtonStyle(variant: .prominent, tint: palette.spatialBlue))
                 }
             } else {
-                List(viewModel.startupAgents) { agent in
-                    agentRow(agent)
+                ScrollView {
+                    LazyVStack(spacing: 8) {
+                        ForEach(viewModel.startupAgents) { agent in
+                            agentRow(agent)
+                        }
+                    }
+                    .padding(.horizontal, 20)
+                    .padding(.bottom, 20)
                 }
-                .listStyle(.inset)
             }
         }
+        .background(Color.clear)
         .onAppear {
             if !viewModel.hasScannedStartupAgents && !viewModel.isScanningStartupAgents {
                 viewModel.scanStartupAgents()
@@ -57,94 +74,106 @@ struct StartupAgentsView: View {
         }
     }
 
-    private var headerBar: some View {
-        HStack {
-            VStack(alignment: .leading, spacing: 4) {
-                Label("Item Startup (LaunchAgents)", systemImage: "power")
-                    .font(.title2.weight(.bold))
-                Text("Kelola layanan background pihak ketiga yang otomatis berjalan saat Mac dinyalakan atau login.")
+    private var headerCard: some View {
+        SpatialGlassCard(cornerRadius: 22, padding: 16) {
+            HStack {
+                VStack(alignment: .leading, spacing: 4) {
+                    Label(viewModel.t("Item Startup (LaunchAgents)", "Startup Items (LaunchAgents)"), systemImage: "power")
+                        .font(.title3.weight(.bold))
+                        .foregroundStyle(palette.primaryInk)
+                    Text(viewModel.t(
+                        "Kelola layanan background pihak ketiga yang otomatis berjalan saat Mac dinyalakan atau login.",
+                        "Manage third-party background services that run automatically at startup or login."
+                    ))
                     .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-
-            Spacer()
-
-            if viewModel.hasScannedStartupAgents {
-                let enabledCount = viewModel.startupAgents.filter(\.isEnabled).count
-                VStack(alignment: .trailing, spacing: 2) {
-                    Text("\(enabledCount) aktif")
-                        .font(.subheadline.weight(.semibold))
-                    Text("dari \(viewModel.startupAgents.count) item")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                    .foregroundStyle(palette.secondaryInk)
                 }
-            }
 
-            Button {
-                viewModel.scanStartupAgents()
-            } label: {
-                Label("Scan Ulang", systemImage: "arrow.clockwise")
+                Spacer()
+
+                if viewModel.hasScannedStartupAgents {
+                    let enabledCount = viewModel.startupAgents.filter(\.isEnabled).count
+                    VStack(alignment: .trailing, spacing: 2) {
+                        Text("\(enabledCount) \(viewModel.t("aktif", "enabled"))")
+                            .font(.subheadline.weight(.bold))
+                            .foregroundStyle(palette.primaryInk)
+                        Text(viewModel.t("dari \(viewModel.startupAgents.count) item", "of \(viewModel.startupAgents.count) items"))
+                            .font(.caption)
+                            .foregroundStyle(palette.secondaryInk)
+                    }
+                    .padding(.trailing, 8)
+                }
+
+                Button {
+                    viewModel.scanStartupAgents()
+                } label: {
+                    Label(viewModel.t("Scan Ulang", "Rescan"), systemImage: "arrow.clockwise")
+                }
+                .buttonStyle(SpatialPillButtonStyle(variant: .frosted))
+                .disabled(viewModel.isScanningStartupAgents)
             }
-            .controlSize(.small)
-            .disabled(viewModel.isScanningStartupAgents)
         }
-        .padding(.horizontal, 20)
-        .padding(.vertical, 14)
     }
 
     private func agentRow(_ agent: StartupAgentItem) -> some View {
         HStack(spacing: 12) {
             Circle()
-                .fill(agent.isEnabled ? Color.green : Color.secondary.opacity(0.45))
+                .fill(agent.isEnabled ? palette.spatialGreen : palette.tertiaryInk)
                 .frame(width: 10, height: 10)
 
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 6) {
                     Text(agent.displayName)
                         .font(.body.weight(.medium))
+                        .foregroundStyle(palette.primaryInk)
                     Text(agent.scope.title)
                         .font(.caption2.weight(.medium))
                         .padding(.horizontal, 6)
                         .padding(.vertical, 1)
                         .background(
-                            agent.scope == .system ? Color.orange.opacity(0.15) : Color.accentColor.opacity(0.15),
+                            agent.scope == .system ? palette.spatialOrange.opacity(0.16) : palette.spatialBlue.opacity(0.16),
                             in: Capsule()
                         )
-                        .foregroundStyle(agent.scope == .system ? .orange : .accentColor)
+                        .foregroundStyle(agent.scope == .system ? palette.spatialOrange : palette.spatialBlue)
 
-                    Text(agent.isEnabled ? "Aktif" : "Nonaktif")
+                    Text(agent.isEnabled ? viewModel.t("Aktif", "Enabled") : viewModel.t("Nonaktif", "Disabled"))
                         .font(.caption2.weight(.medium))
                         .padding(.horizontal, 6)
                         .padding(.vertical, 1)
                         .background(
-                            agent.isEnabled ? Color.green.opacity(0.15) : Color.secondary.opacity(0.14),
+                            agent.isEnabled ? palette.spatialGreen.opacity(0.16) : palette.subtleWellFill,
                             in: Capsule()
                         )
-                        .foregroundStyle(agent.isEnabled ? .green : .secondary)
+                        .foregroundStyle(agent.isEnabled ? palette.spatialGreen : palette.secondaryInk)
                 }
 
                 Text("\(agent.label) • \(agent.displayPath)")
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(palette.secondaryInk)
                     .lineLimit(1)
                     .truncationMode(.middle)
             }
 
             Spacer()
 
-            Button(agent.isEnabled ? "Nonaktifkan" : "Aktifkan") {
-                viewModel.toggleStartupAgent(agent)
-            }
-            .controlSize(.small)
+            Toggle("", isOn: Binding(
+                get: { agent.isEnabled },
+                set: { _ in viewModel.toggleStartupAgent(agent) }
+            ))
+            .labelsHidden()
+            .toggleStyle(SpatialSwitchToggleStyle(activeColor: palette.spatialGreen, compact: true))
 
             Button {
                 viewModel.revealURLInFinder(agent.plistURL)
             } label: {
                 Image(systemName: "folder")
+                    .foregroundStyle(palette.secondaryInk)
             }
             .buttonStyle(.borderless)
-            .help("Tampilkan plist di Finder")
+            .help(viewModel.t("Tampilkan plist di Finder", "Reveal plist in Finder"))
         }
-        .padding(.vertical, 4)
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
+        .spatialGlassCard(cornerRadius: 16, isSubCard: true)
     }
 }

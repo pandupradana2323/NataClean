@@ -122,4 +122,22 @@ struct DiskCleanerTests {
         _ = reloadedStore.removeExcludedPath("/tmp/example-cache")
         #expect(reloadedStore.loadExcludedPaths().isEmpty)
     }
+
+    @Test("ExclusionStore defaults appAppearance to light and persists changes")
+    func appAppearancePersistence() throws {
+        let (tempHome, _, suiteName, defaults) = try makeSandbox()
+        defer {
+            try? FileManager.default.removeItem(at: tempHome)
+            defaults.removePersistentDomain(forName: suiteName)
+        }
+
+        let store = ExclusionStore(defaults: defaults)
+        #expect(store.loadAppAppearance() == .light)
+
+        store.saveAppAppearance(.dark)
+        #expect(ExclusionStore(defaults: defaults).loadAppAppearance() == .dark)
+
+        store.saveAppAppearance(.light)
+        #expect(ExclusionStore(defaults: defaults).loadAppAppearance() == .light)
+    }
 }

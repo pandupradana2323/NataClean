@@ -3,12 +3,14 @@ import NataCleanCore
 import SwiftUI
 
 private struct NavyGlassBackdrop: NSViewRepresentable {
+    var colorScheme: ColorScheme
+
     func makeNSView(context: Context) -> NSVisualEffectView {
         let view = NSVisualEffectView()
         view.material = .hudWindow
         view.blendingMode = .behindWindow
         view.state = .active
-        view.appearance = NSAppearance(named: .darkAqua)
+        view.appearance = NSAppearance(named: colorScheme == .dark ? .darkAqua : .aqua)
         return view
     }
 
@@ -16,13 +18,29 @@ private struct NavyGlassBackdrop: NSViewRepresentable {
         nsView.material = .hudWindow
         nsView.blendingMode = .behindWindow
         nsView.state = .active
-        nsView.appearance = NSAppearance(named: .darkAqua)
+        nsView.appearance = NSAppearance(named: colorScheme == .dark ? .darkAqua : .aqua)
     }
 }
 
 struct MenuBarPopoverView: View {
     @Bindable var viewModel: AppViewModel
     @Environment(\.openWindow) private var openWindow
+
+    private var colorScheme: ColorScheme {
+        viewModel.appAppearance == .dark ? .dark : .light
+    }
+
+    private var isLight: Bool {
+        viewModel.appAppearance == .light
+    }
+
+    private var palette: SpatialPalette {
+        SpatialPalette(colorScheme: colorScheme)
+    }
+
+    private var inkPrimary: Color { palette.primaryInk }
+    private var inkSecondary: Color { palette.secondaryInk }
+    private var inkTertiary: Color { palette.tertiaryInk }
 
     private var snap: SystemSnapshot {
         viewModel.systemSnapshot
@@ -40,21 +58,33 @@ struct MenuBarPopoverView: View {
         .frame(width: 392)
         .background {
             ZStack {
-                NavyGlassBackdrop()
+                NavyGlassBackdrop(colorScheme: colorScheme)
 
-                LinearGradient(
-                    colors: [
-                        Color(red: 0.039, green: 0.090, blue: 0.220).opacity(0.78), // #0A1738
-                        Color(red: 0.059, green: 0.141, blue: 0.337).opacity(0.72), // #0F2456
-                        Color(red: 0.027, green: 0.067, blue: 0.173).opacity(0.84)  // #07112C
-                    ],
-                    startPoint: .topLeading,
-                    endPoint: .bottomTrailing
-                )
+                if isLight {
+                    LinearGradient(
+                        colors: [
+                            Color(white: 0.96).opacity(0.66),
+                            Color(red: 0.90, green: 0.94, blue: 0.99).opacity(0.62),
+                            Color(white: 0.92).opacity(0.70)
+                        ],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    )
+                } else {
+                    LinearGradient(
+                        colors: [
+                            Color(red: 0.039, green: 0.090, blue: 0.220).opacity(0.78), // #0A1738
+                            Color(red: 0.059, green: 0.141, blue: 0.337).opacity(0.72), // #0F2456
+                            Color(red: 0.027, green: 0.067, blue: 0.173).opacity(0.84)  // #07112C
+                        ],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    )
+                }
 
                 RadialGradient(
                     colors: [
-                        Color(red: 0.180, green: 0.486, blue: 0.965).opacity(0.22), // #2E7CF6
+                        Color(red: 0.180, green: 0.486, blue: 0.965).opacity(isLight ? 0.14 : 0.22),
                         Color.clear
                     ],
                     center: .topLeading,
@@ -64,7 +94,7 @@ struct MenuBarPopoverView: View {
 
                 RadialGradient(
                     colors: [
-                        Color(red: 0.059, green: 0.690, blue: 0.831).opacity(0.14), // #0FB0D4
+                        Color(red: 0.059, green: 0.690, blue: 0.831).opacity(isLight ? 0.10 : 0.14),
                         Color.clear
                     ],
                     center: .bottomTrailing,
@@ -77,11 +107,13 @@ struct MenuBarPopoverView: View {
             RoundedRectangle(cornerRadius: 14, style: .continuous)
                 .stroke(
                     LinearGradient(
-                        colors: [
-                            Color.white.opacity(0.32),
-                            Color(red: 0.50, green: 0.78, blue: 1.0).opacity(0.14),
-                            Color.black.opacity(0.35)
-                        ],
+                        colors: isLight
+                            ? [Color.white.opacity(0.85), Color.white.opacity(0.35), Color.black.opacity(0.10)]
+                            : [
+                                Color.white.opacity(0.32),
+                                Color(red: 0.50, green: 0.78, blue: 1.0).opacity(0.14),
+                                Color.black.opacity(0.35)
+                            ],
                         startPoint: .topLeading,
                         endPoint: .bottomTrailing
                     ),
@@ -89,7 +121,8 @@ struct MenuBarPopoverView: View {
                 )
                 .padding(0.5)
         )
-        .preferredColorScheme(.dark)
+        .id(viewModel.appLanguage)
+        .preferredColorScheme(colorScheme)
         .onAppear {
             WindowCoordinator.shared.registerOpenWindow {
                 openWindow(id: "main")
@@ -104,8 +137,8 @@ struct MenuBarPopoverView: View {
                 HStack(spacing: 7) {
                     Text("Mac Health")
                         .font(.title3.weight(.bold))
-                        .foregroundStyle(.white)
-                        .shadow(color: .black.opacity(0.35), radius: 2, y: 1)
+                        .foregroundStyle(inkPrimary)
+                        .shadow(color: isLight ? .clear : .black.opacity(0.35), radius: 2, y: 1)
 
                     Text(snap.healthStatus.title)
                         .font(.caption.weight(.bold))
@@ -132,7 +165,7 @@ struct MenuBarPopoverView: View {
 
                 Text(snap.macModelName)
                     .font(.caption)
-                    .foregroundStyle(Color(red: 0.72, green: 0.82, blue: 0.96).opacity(0.82))
+                    .foregroundStyle(isLight ? inkSecondary : Color(red: 0.72, green: 0.82, blue: 0.96).opacity(0.82))
             }
 
             Spacer()
@@ -230,11 +263,11 @@ struct MenuBarPopoverView: View {
                     mini3DIcon("internaldrive.fill", accent: Color(red: 0.32, green: 0.76, blue: 1.0))
                     Text("Macintosh HD")
                         .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(inkPrimary)
                         .lineLimit(1)
                 }
 
-                Text("Tersedia: \(ByteFormatting.string(from: snap.diskSpace.availableBytes))")
+                Text("\(viewModel.t("Tersedia", "Available")): \(ByteFormatting.string(from: snap.diskSpace.availableBytes))")
                     .font(.caption)
                     .foregroundStyle(storageStatusColor)
                     .monospacedDigit()
@@ -245,7 +278,7 @@ struct MenuBarPopoverView: View {
 
                 HStack {
                     Spacer()
-                    miniGlassButton("Bebaskan") {
+                    miniGlassButton(viewModel.t("Bebaskan", "Free Up")) {
                         openMainApp()
                         if !viewModel.hasScannedOnce && !viewModel.isScanning {
                             viewModel.startDeepScan()
@@ -258,12 +291,12 @@ struct MenuBarPopoverView: View {
 
     private var storageStatusColor: Color {
         if snap.diskSpace.availableBytes < 15_000_000_000 {
-            return Color(red: 1.0, green: 0.48, blue: 0.52)
+            return palette.spatialRed
         }
         if snap.diskSpace.availableBytes < 35_000_000_000 {
-            return Color(red: 1.0, green: 0.72, blue: 0.30)
+            return palette.spatialOrange
         }
-        return Color.white.opacity(0.84)
+        return inkPrimary.opacity(0.84)
     }
 
     private var storageGaugeTint: Color {
@@ -279,11 +312,11 @@ struct MenuBarPopoverView: View {
                     mini3DIcon("memorychip", accent: Color(red: 0.36, green: 0.86, blue: 0.96))
                     Text("Memory")
                         .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(inkPrimary)
                 }
 
                 HStack(spacing: 4) {
-                    Text("Tekanan: \(snap.memory.pressurePercent)%")
+                    Text("\(viewModel.t("Tekanan", "Pressure")): \(snap.memory.pressurePercent)%")
                         .font(.caption.weight(.medium))
                         .foregroundStyle(memoryColor)
                         .monospacedDigit()
@@ -301,7 +334,7 @@ struct MenuBarPopoverView: View {
                     } else {
                         Text("\(ByteFormatting.string(from: snap.memory.usedBytes)) / \(ByteFormatting.string(from: snap.memory.totalBytes))")
                             .font(.caption2)
-                            .foregroundStyle(.white.opacity(0.62))
+                            .foregroundStyle(inkSecondary)
                             .lineLimit(1)
                             .monospacedDigit()
                     }
@@ -310,7 +343,7 @@ struct MenuBarPopoverView: View {
                         ProgressView()
                             .controlSize(.mini)
                     } else {
-                        miniGlassButton("Bebaskan") {
+                        miniGlassButton(viewModel.t("Bebaskan", "Free Up")) {
                             viewModel.freeUpMemory()
                         }
                     }
@@ -335,19 +368,19 @@ struct MenuBarPopoverView: View {
                     )
                     Text("Battery")
                         .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(inkPrimary)
                     Spacer()
                     if snap.battery.isPresent {
                         Text("\(snap.battery.percent)%")
                             .font(.subheadline.weight(.bold))
-                            .foregroundStyle(.white)
+                            .foregroundStyle(inkPrimary)
                             .monospacedDigit()
                     }
                 }
 
                 Text(snap.battery.statusText)
                     .font(.caption)
-                    .foregroundStyle(.white.opacity(0.80))
+                    .foregroundStyle(inkSecondary)
                     .lineLimit(1)
 
                 if snap.battery.isPresent {
@@ -360,9 +393,9 @@ struct MenuBarPopoverView: View {
                 }
 
                 if let health = snap.battery.healthPercent {
-                    Text("Kesehatan: \(health)%")
+                    Text("\(viewModel.t("Kesehatan", "Health")): \(health)%")
                         .font(.caption2)
-                        .foregroundStyle(.white.opacity(0.60))
+                        .foregroundStyle(inkTertiary)
                         .monospacedDigit()
                 }
             }
@@ -376,16 +409,16 @@ struct MenuBarPopoverView: View {
                     mini3DIcon("cpu", accent: Color(red: 0.38, green: 0.72, blue: 1.0))
                     Text("CPU")
                         .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(inkPrimary)
                     Spacer()
                     Text(snap.cpu.thermalLevel.title)
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(thermalColor)
                 }
 
-                Text("Beban: \(snap.cpu.loadPercent)%")
+                Text("\(viewModel.t("Beban", "Load")): \(snap.cpu.loadPercent)%")
                     .font(.caption)
-                    .foregroundStyle(.white.opacity(0.84))
+                    .foregroundStyle(inkSecondary)
                     .monospacedDigit()
 
                 miniGauge(fraction: Double(snap.cpu.loadPercent) / 100.0, tint: thermalColor)
@@ -393,9 +426,9 @@ struct MenuBarPopoverView: View {
                 HStack {
                     Text("\(snap.cpu.coreCount) Core")
                         .font(.caption2)
-                        .foregroundStyle(.white.opacity(0.60))
+                        .foregroundStyle(inkTertiary)
                     Spacer()
-                    miniGlassButton("Proses") {
+                    miniGlassButton(viewModel.t("Proses", "Processes")) {
                         viewModel.selectedSection = .performance
                         openMainApp()
                     }
@@ -427,7 +460,7 @@ struct MenuBarPopoverView: View {
                     )
                     Text("Wi-Fi")
                         .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(inkPrimary)
                 }
 
                 VStack(alignment: .leading, spacing: 2) {
@@ -435,7 +468,7 @@ struct MenuBarPopoverView: View {
                     Text("↓ \(SystemMonitorService.formatThroughput(bytesPerSec: snap.network.downloadBytesPerSec))")
                 }
                 .font(.caption)
-                .foregroundStyle(.white.opacity(0.82))
+                .foregroundStyle(inkSecondary)
                 .monospacedDigit()
 
                 if let speed = viewModel.speedTestResult {
@@ -458,12 +491,12 @@ struct MenuBarPopoverView: View {
                         HStack(spacing: 4) {
                             ProgressView()
                                 .controlSize(.mini)
-                            Text("Menguji...")
+                            Text(viewModel.t("Menguji...", "Testing..."))
                                 .font(.caption2)
-                                .foregroundStyle(.white.opacity(0.75))
+                                .foregroundStyle(inkSecondary)
                         }
                     } else {
-                        miniGlassButton("Tes Kecepatan") {
+                        miniGlassButton(viewModel.t("Tes Kecepatan", "Speed Test")) {
                             viewModel.runSpeedTest()
                         }
                     }
@@ -477,16 +510,16 @@ struct MenuBarPopoverView: View {
             VStack(alignment: .leading, spacing: 6) {
                 HStack(spacing: 7) {
                     mini3DIcon("dot.radiowaves.left.and.right", accent: Color(red: 0.42, green: 0.76, blue: 1.0))
-                    Text("Perangkat")
+                    Text(viewModel.t("Perangkat", "Devices"))
                         .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(inkPrimary)
                         .lineLimit(1)
                 }
 
                 if snap.connectedDevices.isEmpty {
-                    Text("Tidak ada perangkat Bluetooth dengan info baterai.")
+                    Text(viewModel.t("Tidak ada perangkat Bluetooth dengan info baterai.", "No Bluetooth devices with battery info."))
                         .font(.caption2)
-                        .foregroundStyle(.white.opacity(0.62))
+                        .foregroundStyle(inkSecondary)
                         .fixedSize(horizontal: false, vertical: true)
                 } else {
                     VStack(alignment: .leading, spacing: 5) {
@@ -494,16 +527,16 @@ struct MenuBarPopoverView: View {
                             HStack(spacing: 5) {
                                 Image(systemName: "wave.3.right")
                                     .font(.caption2)
-                                    .foregroundStyle(Color(red: 0.45, green: 0.84, blue: 1.0))
+                                    .foregroundStyle(palette.spatialBlue)
                                 Text(device.name)
                                     .font(.caption)
-                                    .foregroundStyle(.white.opacity(0.88))
+                                    .foregroundStyle(inkPrimary)
                                     .lineLimit(1)
                                     .truncationMode(.tail)
                                 Spacer(minLength: 4)
                                 Text("\(device.batteryPercent)%")
                                     .font(.caption.weight(.semibold))
-                                    .foregroundStyle(.white.opacity(0.95))
+                                    .foregroundStyle(inkPrimary)
                                     .monospacedDigit()
                             }
                         }
@@ -555,35 +588,35 @@ struct MenuBarPopoverView: View {
             }
 
             VStack(alignment: .leading, spacing: 2) {
-                Text("Instan Boost Performa")
+                Text(viewModel.t("Instan Boost Performa", "Instant Performance Boost"))
                     .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(inkPrimary)
 
                 if viewModel.isBoosting {
-                    Text(viewModel.boostStatusText.isEmpty ? "Menyegarkan sistem..." : viewModel.boostStatusText)
+                    Text(viewModel.boostStatusText.isEmpty ? viewModel.t("Menyegarkan sistem...", "Refreshing system...") : viewModel.boostStatusText)
                         .font(.caption2)
-                        .foregroundStyle(.white.opacity(0.76))
+                        .foregroundStyle(inkSecondary)
                         .lineLimit(1)
                 } else if let boost = viewModel.lastBoostResult {
                     if boost.wasCancelled {
-                        Text("Dibatalkan oleh pengguna.")
+                        Text(viewModel.t("Dibatalkan oleh pengguna.", "Cancelled by user."))
                             .font(.caption2)
-                            .foregroundStyle(Color(red: 1.0, green: 0.72, blue: 0.30))
+                            .foregroundStyle(palette.spatialOrange)
                             .lineLimit(1)
                     } else {
                         Text(
                             boost.memoryFreedBytes > 0
-                                ? "RAM +\(ByteFormatting.string(from: boost.memoryFreedBytes)) • Sistem segar"
-                                : "RAM & DNS disegarkan (\(String(format: "%.1fs", boost.durationSeconds)))"
+                                ? "RAM +\(ByteFormatting.string(from: boost.memoryFreedBytes)) • \(viewModel.t("Sistem segar", "System refreshed"))"
+                                : "\(viewModel.t("RAM & DNS disegarkan", "RAM & DNS refreshed")) (\(String(format: "%.1fs", boost.durationSeconds)))"
                         )
                         .font(.caption2)
-                        .foregroundStyle(Color(red: 0.36, green: 0.94, blue: 0.78))
+                        .foregroundStyle(palette.spatialGreen)
                         .lineLimit(1)
                     }
                 } else {
-                    Text("Segarkan RAM, DNS & QuickLook dalam 1 klik")
+                    Text(viewModel.t("Segarkan RAM, DNS & QuickLook dalam 1 klik", "Refresh RAM, DNS & QuickLook in 1 click"))
                         .font(.caption2)
-                        .foregroundStyle(.white.opacity(0.72))
+                        .foregroundStyle(inkSecondary)
                         .lineLimit(1)
                 }
             }
@@ -613,10 +646,12 @@ struct MenuBarPopoverView: View {
                 RoundedRectangle(cornerRadius: 13, style: .continuous)
                     .fill(
                         LinearGradient(
-                            colors: [
-                                Color(red: 0.18, green: 0.58, blue: 0.96).opacity(0.24),
-                                Color(red: 0.05, green: 0.16, blue: 0.40).opacity(0.45)
-                            ],
+                            colors: isLight
+                                ? [Color.white.opacity(0.68), Color.white.opacity(0.46)]
+                                : [
+                                    Color(red: 0.18, green: 0.58, blue: 0.96).opacity(0.24),
+                                    Color(red: 0.05, green: 0.16, blue: 0.40).opacity(0.45)
+                                ],
                             startPoint: .topLeading,
                             endPoint: .bottomTrailing
                         )
@@ -627,26 +662,28 @@ struct MenuBarPopoverView: View {
             RoundedRectangle(cornerRadius: 13, style: .continuous)
                 .stroke(
                     LinearGradient(
-                        colors: [
-                            Color.white.opacity(0.45),
-                            Color(red: 0.28, green: 0.84, blue: 1.0).opacity(0.32),
-                            Color.black.opacity(0.35)
-                        ],
+                        colors: isLight
+                            ? [Color.white.opacity(0.88), Color.white.opacity(0.35), Color.black.opacity(0.08)]
+                            : [
+                                Color.white.opacity(0.45),
+                                Color(red: 0.28, green: 0.84, blue: 1.0).opacity(0.32),
+                                Color.black.opacity(0.35)
+                            ],
                         startPoint: .topLeading,
                         endPoint: .bottomTrailing
                     ),
                     lineWidth: 1.1
                 )
         )
-        .shadow(color: Color.black.opacity(0.35), radius: 10, y: 5)
-        .shadow(color: Color(red: 0.10, green: 0.56, blue: 0.96).opacity(0.18), radius: 8, y: 2)
+        .shadow(color: Color.black.opacity(isLight ? 0.09 : 0.35), radius: 10, y: 5)
+        .shadow(color: Color(red: 0.10, green: 0.56, blue: 0.96).opacity(isLight ? 0.08 : 0.18), radius: 8, y: 2)
     }
 
     private var recommendationSection: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("Rekomendasi Hari Ini")
+            Text(viewModel.t("Rekomendasi Hari Ini", "Today's Recommendation"))
                 .font(.subheadline.weight(.semibold))
-                .foregroundStyle(Color(red: 0.82, green: 0.90, blue: 1.0).opacity(0.92))
+                .foregroundStyle(isLight ? inkPrimary : Color(red: 0.82, green: 0.90, blue: 1.0).opacity(0.92))
 
             HStack(alignment: .center, spacing: 12) {
                 ZStack {
@@ -684,45 +721,54 @@ struct MenuBarPopoverView: View {
 
                 VStack(alignment: .leading, spacing: 4) {
                     if let detected = viewModel.pendingTrashedApp {
-                        Text("Sisa \(detected.appName) terdeteksi")
+                        Text(viewModel.t("Sisa \(detected.appName) terdeteksi", "\(detected.appName) leftovers detected"))
                             .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(.white)
-                        Text("\(detected.leftoverFiles.count) file sisa (\(ByteFormatting.string(from: detected.totalLeftoverBytes))) masih ada di ~/Library.")
-                            .font(.caption)
-                            .foregroundStyle(.white.opacity(0.75))
+                            .foregroundStyle(inkPrimary)
+                        Text(viewModel.t(
+                            "\(detected.leftoverFiles.count) file sisa (\(ByteFormatting.string(from: detected.totalLeftoverBytes))) masih ada di ~/Library.",
+                            "\(detected.leftoverFiles.count) leftover files (\(ByteFormatting.string(from: detected.totalLeftoverBytes))) remain in ~/Library."
+                        ))
+                        .font(.caption)
+                        .foregroundStyle(inkSecondary)
                     } else if viewModel.isScanning {
-                        Text("Sedang memindai Mac...")
+                        Text(viewModel.t("Sedang memindai Mac...", "Scanning Mac..."))
                             .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(.white)
+                            .foregroundStyle(inkPrimary)
                         Text(viewModel.scanStatusText)
                             .font(.caption)
-                            .foregroundStyle(.white.opacity(0.75))
+                            .foregroundStyle(inkSecondary)
                     } else if viewModel.isCleaning {
-                        Text("Membersihkan \(viewModel.cleanProgressCount)/\(viewModel.cleanTotalCount)...")
+                        Text("\(viewModel.t("Membersihkan", "Cleaning")) \(viewModel.cleanProgressCount)/\(viewModel.cleanTotalCount)...")
                             .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(.white)
+                            .foregroundStyle(inkPrimary)
                     } else if viewModel.hasScannedOnce && viewModel.selectedSafeTrashItemsCount > 0 {
-                        Text("\(ByteFormatting.string(from: viewModel.selectedSafeTrashBytes)) siap dibersihkan")
+                        Text("\(ByteFormatting.string(from: viewModel.selectedSafeTrashBytes)) \(viewModel.t("siap dibersihkan", "ready to clean"))")
                             .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(.white)
+                            .foregroundStyle(inkPrimary)
                             .monospacedDigit()
-                        Text("\(viewModel.selectedSafeTrashItemsCount) item aman bisa langsung dipindahkan ke Trash.")
-                            .font(.caption)
-                            .foregroundStyle(.white.opacity(0.75))
+                        Text(viewModel.t(
+                            "\(viewModel.selectedSafeTrashItemsCount) item aman bisa langsung dipindahkan ke Trash.",
+                            "\(viewModel.selectedSafeTrashItemsCount) safe items can be moved to Trash right away."
+                        ))
+                        .font(.caption)
+                        .foregroundStyle(inkSecondary)
                     } else {
-                        Text("Waktunya merawat Mac kamu!")
+                        Text(viewModel.t("Waktunya merawat Mac kamu!", "Time to care for your Mac!"))
                             .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(.white)
-                        Text("Jalankan Deep Scan rutin untuk menjaga storage & performa tetap lega.")
-                            .font(.caption)
-                            .foregroundStyle(.white.opacity(0.74))
+                            .foregroundStyle(inkPrimary)
+                        Text(viewModel.t(
+                            "Jalankan Deep Scan rutin untuk menjaga storage & performa tetap lega.",
+                            "Run a regular Deep Scan to keep storage and performance healthy."
+                        ))
+                        .font(.caption)
+                        .foregroundStyle(inkSecondary)
                     }
 
                     HStack {
                         Spacer()
                         if viewModel.pendingTrashedApp != nil {
                             glossy3DButton(
-                                "Tinjau & Bersihkan",
+                                viewModel.t("Tinjau & Bersihkan", "Review & Clean"),
                                 topColor: Color(red: 0.98, green: 0.64, blue: 0.20),
                                 bottomColor: Color(red: 0.80, green: 0.38, blue: 0.10),
                                 disabled: false
@@ -732,7 +778,7 @@ struct MenuBarPopoverView: View {
                             }
                         } else if viewModel.hasScannedOnce && viewModel.selectedSafeTrashItemsCount > 0 && !viewModel.isScanning {
                             glossy3DButton(
-                                "Bersihkan Aman",
+                                viewModel.t("Bersihkan Aman", "Safe Clean"),
                                 topColor: Color(red: 0.16, green: 0.72, blue: 0.98),
                                 bottomColor: Color(red: 0.09, green: 0.36, blue: 0.82),
                                 disabled: false
@@ -741,7 +787,7 @@ struct MenuBarPopoverView: View {
                             }
                         } else {
                             glossy3DButton(
-                                "Jalankan Deep Scan",
+                                viewModel.t("Jalankan Deep Scan", "Run Deep Scan"),
                                 topColor: Color(red: 0.22, green: 0.44, blue: 0.84),
                                 bottomColor: Color(red: 0.10, green: 0.22, blue: 0.52),
                                 disabled: viewModel.isScanning || viewModel.isCleaning
@@ -760,11 +806,13 @@ struct MenuBarPopoverView: View {
                     RoundedRectangle(cornerRadius: 13, style: .continuous)
                         .fill(
                             LinearGradient(
-                                colors: [
-                                    Color.white.opacity(0.13),
-                                    Color(red: 0.08, green: 0.20, blue: 0.46).opacity(0.24),
-                                    Color(red: 0.03, green: 0.08, blue: 0.22).opacity(0.42)
-                                ],
+                                colors: isLight
+                                    ? [Color.white.opacity(0.68), Color.white.opacity(0.46)]
+                                    : [
+                                        Color.white.opacity(0.13),
+                                        Color(red: 0.08, green: 0.20, blue: 0.46).opacity(0.24),
+                                        Color(red: 0.03, green: 0.08, blue: 0.22).opacity(0.42)
+                                    ],
                                 startPoint: .topLeading,
                                 endPoint: .bottomTrailing
                             )
@@ -775,19 +823,21 @@ struct MenuBarPopoverView: View {
                 RoundedRectangle(cornerRadius: 13, style: .continuous)
                     .stroke(
                         LinearGradient(
-                            colors: [
-                                Color.white.opacity(0.38),
-                                Color(red: 0.52, green: 0.78, blue: 1.0).opacity(0.16),
-                                Color.black.opacity(0.38)
-                            ],
+                            colors: isLight
+                                ? [Color.white.opacity(0.88), Color.white.opacity(0.35), Color.black.opacity(0.08)]
+                                : [
+                                    Color.white.opacity(0.38),
+                                    Color(red: 0.52, green: 0.78, blue: 1.0).opacity(0.16),
+                                    Color.black.opacity(0.38)
+                                ],
                             startPoint: .topLeading,
                             endPoint: .bottomTrailing
                         ),
                         lineWidth: 1.1
                     )
             )
-            .shadow(color: Color.black.opacity(0.34), radius: 10, y: 5)
-            .shadow(color: Color.black.opacity(0.22), radius: 2, y: 1)
+            .shadow(color: Color.black.opacity(isLight ? 0.09 : 0.34), radius: 10, y: 5)
+            .shadow(color: Color.black.opacity(isLight ? 0.04 : 0.22), radius: 2, y: 1)
 
             if let loginMsg = viewModel.launchAtLoginMessage {
                 Text(loginMsg)
@@ -810,19 +860,19 @@ struct MenuBarPopoverView: View {
             } label: {
                 Image(systemName: "shippingbox.and.arrow.backward")
                     .font(.body)
-                    .foregroundStyle(.white.opacity(0.86))
+                    .foregroundStyle(inkPrimary.opacity(0.86))
             }
             .buttonStyle(.borderless)
-            .help("Buka Uninstall Aplikasi")
+            .help(viewModel.t("Buka Uninstall Aplikasi", "Open App Uninstaller"))
 
             Spacer()
 
-            Button("Buka NataClean") {
+            Button(viewModel.t("Buka NataClean", "Open NataClean")) {
                 openMainApp()
             }
             .buttonStyle(.borderless)
             .font(.subheadline.weight(.semibold))
-            .foregroundStyle(.white)
+            .foregroundStyle(inkPrimary)
 
             Spacer()
 
@@ -831,20 +881,22 @@ struct MenuBarPopoverView: View {
                     viewModel.selectedSection = .performance
                     openMainApp()
                 } label: {
-                    Label("Performa & Boost", systemImage: "bolt.fill")
+                    Label(viewModel.t("Performa & Boost", "Performance & Boost"), systemImage: "bolt.fill")
                 }
 
                 Button {
                     viewModel.startQuickScan()
                 } label: {
-                    Label("Scan Cepat (Harian)", systemImage: "bolt.badge.clock")
+                    Label(viewModel.t("Scan Cepat (Harian)", "Quick Scan (Daily)"), systemImage: "bolt.badge.clock")
                 }
 
                 Button {
                     viewModel.quickEmptyTrash()
                 } label: {
                     Label(
-                        viewModel.isEmptyingTrashFromMenuBar ? "Mengosongkan Trash..." : "Kosongkan Trash",
+                        viewModel.isEmptyingTrashFromMenuBar
+                            ? viewModel.t("Mengosongkan Trash...", "Emptying Trash...")
+                            : viewModel.t("Kosongkan Trash", "Empty Trash"),
                         systemImage: "trash"
                     )
                 }
@@ -854,7 +906,7 @@ struct MenuBarPopoverView: View {
                     viewModel.selectedSection = .uninstaller
                     openMainApp()
                 } label: {
-                    Label("Uninstall Aplikasi", systemImage: "shippingbox.and.arrow.backward")
+                    Label(viewModel.t("Uninstall Aplikasi", "App Uninstaller"), systemImage: "shippingbox.and.arrow.backward")
                 }
 
                 Button {
@@ -868,7 +920,14 @@ struct MenuBarPopoverView: View {
                     viewModel.selectedSection = .duplicates
                     openMainApp()
                 } label: {
-                    Label("File Duplikat", systemImage: "doc.on.doc")
+                    Label(viewModel.t("File Duplikat", "Duplicate Files"), systemImage: "doc.on.doc")
+                }
+
+                Button {
+                    viewModel.selectedSection = .devArtifacts
+                    openMainApp()
+                } label: {
+                    Label(viewModel.t("Dev & Proyek", "Dev & Projects"), systemImage: "hammer.circle")
                 }
 
                 Divider()
@@ -877,7 +936,9 @@ struct MenuBarPopoverView: View {
                     viewModel.trashWatcherEnabled.toggle()
                 } label: {
                     Label(
-                        viewModel.trashWatcherEnabled ? "Nonaktifkan Smart Trash Watcher" : "Aktifkan Smart Trash Watcher",
+                        viewModel.trashWatcherEnabled
+                            ? viewModel.t("Nonaktifkan Smart Trash Watcher", "Disable Smart Trash Watcher")
+                            : viewModel.t("Aktifkan Smart Trash Watcher", "Enable Smart Trash Watcher"),
                         systemImage: viewModel.trashWatcherEnabled ? "checkmark.circle.fill" : "eye"
                     )
                 }
@@ -886,7 +947,9 @@ struct MenuBarPopoverView: View {
                     viewModel.toggleLaunchAtLogin()
                 } label: {
                     Label(
-                        viewModel.isLaunchAtLoginEnabled ? "Nonaktifkan Jalankan saat Login" : "Jalankan saat Login",
+                        viewModel.isLaunchAtLoginEnabled
+                            ? viewModel.t("Nonaktifkan Jalankan saat Login", "Disable Launch at Login")
+                            : viewModel.t("Jalankan saat Login", "Launch at Login"),
                         systemImage: viewModel.isLaunchAtLoginEnabled ? "checkmark.circle.fill" : "power"
                     )
                 }
@@ -895,21 +958,29 @@ struct MenuBarPopoverView: View {
                     viewModel.selectedSection = .settings
                     openMainApp()
                 } label: {
-                    Label("Pengaturan...", systemImage: "gearshape")
+                    Label(viewModel.t("Pengaturan...", "Settings..."), systemImage: "gearshape")
+                }
+
+                Button {
+                    viewModel.selectedSection = .settings
+                    openMainApp()
+                    viewModel.checkForUpdates()
+                } label: {
+                    Label(viewModel.t("Periksa Pembaruan...", "Check for Updates..."), systemImage: "arrow.triangle.2.circlepath")
                 }
 
                 Divider()
 
-                Button("NataClean v3.2.0") {}
+                Button("NataClean v\(AppVersion.current)") {}
                     .disabled(true)
 
-                Button("Keluar NataClean") {
+                Button(viewModel.t("Keluar NataClean", "Quit NataClean")) {
                     NSApp.terminate(nil)
                 }
             } label: {
                 Image(systemName: "gearshape.fill")
                     .font(.body)
-                    .foregroundStyle(.white.opacity(0.86))
+                    .foregroundStyle(inkPrimary.opacity(0.86))
             }
             .menuStyle(.borderlessButton)
             .frame(width: 24)
@@ -918,12 +989,14 @@ struct MenuBarPopoverView: View {
         .padding(.vertical, 8)
         .background(
             Capsule()
-                .fill(Color.white.opacity(0.08))
+                .fill(isLight ? Color.white.opacity(0.56) : Color.white.opacity(0.08))
                 .overlay(
                     Capsule()
                         .stroke(
                             LinearGradient(
-                                colors: [Color.white.opacity(0.28), Color.black.opacity(0.32)],
+                                colors: isLight
+                                    ? [Color.white.opacity(0.85), Color.black.opacity(0.10)]
+                                    : [Color.white.opacity(0.28), Color.black.opacity(0.32)],
                                 startPoint: .top,
                                 endPoint: .bottom
                             ),
@@ -931,7 +1004,7 @@ struct MenuBarPopoverView: View {
                         )
                 )
         )
-        .shadow(color: Color.black.opacity(0.25), radius: 6, y: 3)
+        .shadow(color: Color.black.opacity(isLight ? 0.10 : 0.25), radius: 6, y: 3)
     }
 
     private func glassCard<Content: View>(@ViewBuilder content: () -> Content) -> some View {
@@ -946,11 +1019,13 @@ struct MenuBarPopoverView: View {
                     RoundedRectangle(cornerRadius: 13, style: .continuous)
                         .fill(
                             LinearGradient(
-                                colors: [
-                                    Color.white.opacity(0.15),
-                                    Color(red: 0.08, green: 0.22, blue: 0.50).opacity(0.18),
-                                    Color(red: 0.02, green: 0.07, blue: 0.20).opacity(0.38)
-                                ],
+                                colors: isLight
+                                    ? [Color.white.opacity(0.68), Color.white.opacity(0.46)]
+                                    : [
+                                        Color.white.opacity(0.15),
+                                        Color(red: 0.08, green: 0.22, blue: 0.50).opacity(0.18),
+                                        Color(red: 0.02, green: 0.07, blue: 0.20).opacity(0.38)
+                                    ],
                                 startPoint: .topLeading,
                                 endPoint: .bottomTrailing
                             )
@@ -961,19 +1036,21 @@ struct MenuBarPopoverView: View {
                 RoundedRectangle(cornerRadius: 13, style: .continuous)
                     .stroke(
                         LinearGradient(
-                            colors: [
-                                Color.white.opacity(0.42),
-                                Color(red: 0.50, green: 0.78, blue: 1.0).opacity(0.16),
-                                Color.black.opacity(0.40)
-                            ],
+                            colors: isLight
+                                ? [Color.white.opacity(0.88), Color.white.opacity(0.35), Color.black.opacity(0.08)]
+                                : [
+                                    Color.white.opacity(0.42),
+                                    Color(red: 0.50, green: 0.78, blue: 1.0).opacity(0.16),
+                                    Color.black.opacity(0.40)
+                                ],
                             startPoint: .topLeading,
                             endPoint: .bottomTrailing
                         ),
                         lineWidth: 1.1
                     )
             )
-            .shadow(color: Color.black.opacity(0.34), radius: 10, y: 6)
-            .shadow(color: Color.black.opacity(0.24), radius: 2, y: 1)
+            .shadow(color: Color.black.opacity(isLight ? 0.09 : 0.34), radius: 10, y: 6)
+            .shadow(color: Color.black.opacity(isLight ? 0.05 : 0.24), radius: 2, y: 1)
     }
 
     private func mini3DIcon(_ systemName: String, accent: Color) -> some View {
@@ -1045,14 +1122,16 @@ struct MenuBarPopoverView: View {
         Button(action: action) {
             Text(title)
                 .font(.caption2.weight(.semibold))
-                .foregroundStyle(Color(red: 0.56, green: 0.88, blue: 1.0))
+                .foregroundStyle(isLight ? palette.spatialBlue : Color(red: 0.56, green: 0.88, blue: 1.0))
                 .padding(.horizontal, 8)
                 .padding(.vertical, 3)
                 .background(
                     Capsule()
                         .fill(
                             LinearGradient(
-                                colors: [Color.white.opacity(0.14), Color(red: 0.12, green: 0.34, blue: 0.68).opacity(0.28)],
+                                colors: isLight
+                                    ? [Color.white.opacity(0.82), Color.white.opacity(0.62)]
+                                    : [Color.white.opacity(0.14), Color(red: 0.12, green: 0.34, blue: 0.68).opacity(0.28)],
                                 startPoint: .top,
                                 endPoint: .bottom
                             )
@@ -1061,7 +1140,9 @@ struct MenuBarPopoverView: View {
                             Capsule()
                                 .stroke(
                                     LinearGradient(
-                                        colors: [Color.white.opacity(0.34), Color.black.opacity(0.30)],
+                                        colors: isLight
+                                            ? [Color.white.opacity(0.95), Color.black.opacity(0.08)]
+                                            : [Color.white.opacity(0.34), Color.black.opacity(0.30)],
                                         startPoint: .top,
                                         endPoint: .bottom
                                     ),
@@ -1069,7 +1150,7 @@ struct MenuBarPopoverView: View {
                                 )
                         )
                 )
-                .shadow(color: Color.black.opacity(0.25), radius: 3, y: 1)
+                .shadow(color: Color.black.opacity(isLight ? 0.08 : 0.25), radius: 3, y: 1)
         }
         .buttonStyle(.plain)
     }

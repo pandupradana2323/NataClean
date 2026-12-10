@@ -60,10 +60,20 @@ public struct InstalledApp: Identifiable, Hashable, Sendable {
 }
 
 public struct AppUninstallerService: Sendable {
-    private let trashHandler: (@Sendable (URL) throws -> Void)?
+    public typealias PrivilegedHandler = @Sendable ([URL], ScanRoots, Set<String>) async -> Result<Void, Error>
 
-    public init(trashHandler: (@Sendable (URL) throws -> Void)? = nil) {
+    private let trashHandler: (@Sendable (URL) throws -> Void)?
+    private let privilegedTrashHandler: PrivilegedHandler?
+    private let privilegedRemoveHandler: PrivilegedHandler?
+
+    public init(
+        trashHandler: (@Sendable (URL) throws -> Void)? = nil,
+        privilegedTrashHandler: PrivilegedHandler? = nil,
+        privilegedRemoveHandler: PrivilegedHandler? = nil
+    ) {
         self.trashHandler = trashHandler
+        self.privilegedTrashHandler = privilegedTrashHandler
+        self.privilegedRemoveHandler = privilegedRemoveHandler
     }
 
     public func scanInstalledApps(roots: ScanRoots = .live) async -> [InstalledApp] {
@@ -159,16 +169,20 @@ public struct AppUninstallerService: Sendable {
         selectedFiles: [AppRelatedFile],
         mode: DeletionMode,
         roots: ScanRoots = .live,
+        excludedPaths: Set<String> = [],
         onProgress: @escaping @Sendable (Int, Int, String) -> Void = { _, _, _ in }
     ) async -> CleanResult {
         let customTrashHandler = self.trashHandler
+        let customPrivTrashHandler = self.privilegedTrashHandler
+        let customPrivRemoveHandler = self.privilegedRemoveHandler
         return await Task.detached(priority: .userInitiated) {
             let fm = FileManager()
             var cleanedCount = 0
             var freedBytes: Int64 = 0
             var trashedBytes: Int64 = 0
             var failures: [CleanItemFailure] = []
-            var privilegedFallbackFiles: [AppRelatedFile] = []
+            var privilegedTrashFallbackFiles: [AppRelatedFile] = []
+            var privilegedRemoveFallbackFiles: [AppRelatedFile] = []
             let total = selectedFiles.count
 
             for (index, file) in selectedFiles.enumerated() {
@@ -178,7 +192,8 @@ public struct AppUninstallerService: Sendable {
                 let validation = PathSafetyGuard.validateAppUninstallFile(
                     url: file.url,
                     kind: file.kind,
-                    roots: roots
+                    roots: roots,
+                    excludedPaths: excludedPaths
                 )
                 if case .failure(let safetyError) = validation {
                     failures.append(
@@ -206,7 +221,11 @@ public struct AppUninstallerService: Sendable {
                     cleanedCount += 1
                 } catch let error as NSError {
                     if file.kind == .appBundle && DiskSpaceService.isPermissionError(error) {
-                        privilegedFallbackFiles.append(file)
+                        if mode == .permanent {
+                            privilegedRemoveFallbackFiles.append(file)
+                        } else {
+                            privilegedTrashFallbackFiles.append(file)
+                        }
                     } else {
                         failures.append(
                             CleanItemFailure(
@@ -219,18 +238,57 @@ public struct AppUninstallerService: Sendable {
                 }
             }
 
-            if !privilegedFallbackFiles.isEmpty && !Task.isCancelled {
-                let adminResult = await PrivilegedSystemCleaner.removeValidatedPaths(
-                    privilegedFallbackFiles.map(\.url)
-                )
+            if !privilegedTrashFallbackFiles.isEmpty && !Task.isCancelled {
+                let urls = privilegedTrashFallbackFiles.map(\.url)
+                let adminResult: Result<Void, Error>
+                if let customPrivTrashHandler {
+                    adminResult = await customPrivTrashHandler(urls, roots, excludedPaths)
+                } else {
+                    adminResult = await PrivilegedSystemCleaner.trashValidatedAppBundles(
+                        urls,
+                        roots: roots,
+                        excludedPaths: excludedPaths
+                    )
+                }
                 switch adminResult {
                 case .success:
-                    for file in privilegedFallbackFiles {
+                    for file in privilegedTrashFallbackFiles {
+                        cleanedCount += 1
+                        trashedBytes += max(0, file.sizeBytes)
+                    }
+                case .failure(let error):
+                    for file in privilegedTrashFallbackFiles {
+                        failures.append(
+                            CleanItemFailure(
+                                itemName: file.name,
+                                path: file.displayPath,
+                                reason: "Gagal memindahkan ke Trash karena izin ditolak (\(error.localizedDescription)). Aplikasi dipertahankan di lokasi asal dan tidak dihapus permanen."
+                            )
+                        )
+                    }
+                }
+            }
+
+            if !privilegedRemoveFallbackFiles.isEmpty && !Task.isCancelled {
+                let urls = privilegedRemoveFallbackFiles.map(\.url)
+                let adminResult: Result<Void, Error>
+                if let customPrivRemoveHandler {
+                    adminResult = await customPrivRemoveHandler(urls, roots, excludedPaths)
+                } else {
+                    adminResult = await PrivilegedSystemCleaner.removeValidatedAppBundles(
+                        urls,
+                        roots: roots,
+                        excludedPaths: excludedPaths
+                    )
+                }
+                switch adminResult {
+                case .success:
+                    for file in privilegedRemoveFallbackFiles {
                         cleanedCount += 1
                         freedBytes += max(0, file.sizeBytes)
                     }
                 case .failure(let error):
-                    for file in privilegedFallbackFiles {
+                    for file in privilegedRemoveFallbackFiles {
                         failures.append(
                             CleanItemFailure(
                                 itemName: file.name,

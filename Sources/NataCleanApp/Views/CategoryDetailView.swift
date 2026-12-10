@@ -5,6 +5,11 @@ import SwiftUI
 struct CategoryDetailView: View {
     @Bindable var viewModel: AppViewModel
     let category: JunkCategory
+    @Environment(\.colorScheme) private var colorScheme
+
+    private var palette: SpatialPalette {
+        SpatialPalette(colorScheme: colorScheme)
+    }
 
     private var categoryResult: CategoryScanResult {
         viewModel.result(for: category)
@@ -37,226 +42,308 @@ struct CategoryDetailView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            headerBar
-            Divider()
+            categorySwitcherStrip
+                .padding(.horizontal, 20)
+                .padding(.top, 16)
+                .padding(.bottom, 10)
+
+            headerCard
+                .padding(.horizontal, 20)
 
             if !hasScannedCategory {
-                ContentUnavailableView {
-                    Label("Belum Dipindai", systemImage: category.systemImage)
-                } description: {
-                    Text(category.descriptionText)
-                } actions: {
-                    Button("Scan Kategori Ini") {
+                SpatialEmptyState(
+                    title: viewModel.t("Belum Dipindai", "Not Scanned Yet"),
+                    systemImage: category.systemImage,
+                    description: category.descriptionText,
+                    iconTint: palette.spatialBlue
+                ) {
+                    Button(viewModel.t("Scan Kategori Ini", "Scan This Category")) {
                         viewModel.rescanCategory(category)
                     }
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(SpatialPillButtonStyle(variant: .prominent, tint: palette.spatialBlue))
                     .disabled(viewModel.isScanning || viewModel.isCleaning)
                 }
             } else if categoryResult.permissionDenied {
-                ContentUnavailableView {
-                    Label("Izin Akses Diperlukan", systemImage: "lock.shield")
-                } description: {
-                    Text(categoryResult.errorMessage ?? "Berikan izin Full Disk Access untuk membaca \(category.shortSubtitle).")
-                } actions: {
-                    Button("Buka Pengaturan Privasi") {
+                SpatialEmptyState(
+                    title: viewModel.t("Izin Akses Diperlukan", "Access Permission Required"),
+                    systemImage: "lock.shield",
+                    description: categoryResult.errorMessage ?? viewModel.t(
+                        "Berikan izin Full Disk Access untuk membaca \(category.shortSubtitle).",
+                        "Grant Full Disk Access to read \(category.shortSubtitle)."
+                    ),
+                    iconTint: palette.spatialOrange
+                ) {
+                    Button(viewModel.t("Buka Pengaturan Privasi", "Open Privacy Settings")) {
                         viewModel.openFullDiskAccessSettings()
                     }
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(SpatialPillButtonStyle(variant: .prominent, tint: palette.spatialOrange))
                 }
             } else if categoryResult.items.isEmpty {
-                ContentUnavailableView {
-                    Label("Bersih!", systemImage: "checkmark.seal.fill")
-                } description: {
-                    Text("Tidak ditemukan item pada kategori \(category.title).")
-                }
+                SpatialEmptyState(
+                    title: viewModel.t("Bersih!", "Clean!"),
+                    systemImage: "checkmark.seal.fill",
+                    description: viewModel.t("Tidak ditemukan item pada kategori \(category.title).", "No items found in \(category.title)."),
+                    iconTint: palette.spatialGreen
+                )
             } else {
                 toolbarControls
-                Divider()
-                List(filteredItems) { item in
-                    ScannedItemRow(
-                        item: item,
-                        isSelected: viewModel.isSelected(item),
-                        onToggle: { viewModel.toggleSelection(for: item) },
-                        onReveal: { viewModel.revealInFinder(item) },
-                        onExclude: { viewModel.exclude(item: item) }
-                    )
+                    .padding(.horizontal, 20)
+                    .padding(.top, 12)
+                    .padding(.bottom, 8)
+
+                ScrollView {
+                    LazyVStack(spacing: 8) {
+                        ForEach(filteredItems) { item in
+                            ScannedItemRow(
+                                item: item,
+                                isSelected: viewModel.isSelected(item),
+                                onToggle: { viewModel.toggleSelection(for: item) },
+                                onReveal: { viewModel.revealInFinder(item) },
+                                onExclude: { viewModel.exclude(item: item) }
+                            )
+                        }
+                    }
+                    .padding(.horizontal, 20)
+                    .padding(.bottom, 16)
                 }
-                .listStyle(.inset)
             }
 
             if hasScannedCategory && !categoryResult.items.isEmpty {
-                Divider()
                 footerBar
             }
         }
+        .background(Color.clear)
         .onChange(of: category) { _, _ in
             viewModel.searchText = ""
         }
     }
 
-    private var headerBar: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                Label(category.title, systemImage: category.systemImage)
-                    .font(.title2.weight(.bold))
-                Spacer()
-                if hasScannedCategory {
-                    Text(ByteFormatting.string(from: categoryResult.totalBytes))
-                        .font(.title3.weight(.semibold))
-                        .monospacedDigit()
-                }
-                Button {
-                    viewModel.rescanCategory(category)
-                } label: {
-                    Label("Scan Kategori Ini", systemImage: "arrow.clockwise")
-                }
-                .controlSize(.small)
-                .disabled(viewModel.isScanning || viewModel.isCleaning)
-            }
+    private var categorySwitcherStrip: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(JunkCategory.allCases) { cat in
+                    let isActive = cat == category
+                    let res = viewModel.result(for: cat)
+                    let scanned = viewModel.hasScanned(cat)
 
-            Text(category.descriptionText)
-                .font(.caption)
-                .foregroundStyle(.secondary)
-
-            if category.requiresManualReview {
-                Label(
-                    "Review Manual: item di kategori ini sengaja tidak dicentang otomatis agar kamu bisa memeriksa satu per satu sebelum menghapus.",
-                    systemImage: "exclamationmark.triangle.fill"
-                )
-                .font(.caption)
-                .foregroundStyle(.orange)
-            }
-
-            if category == .oldInstallers {
-                HStack {
-                    Text("Filter usia file:")
-                        .font(.caption.weight(.medium))
-                    Picker("", selection: $viewModel.installerAgeFilter) {
-                        ForEach(InstallerAgeFilter.allCases) { filter in
-                            Text(filter.title).tag(filter)
-                        }
-                    }
-                    .labelsHidden()
-                    .pickerStyle(.segmented)
-                    .frame(width: 240)
-                    .onChange(of: viewModel.installerAgeFilter) { _, _ in
-                        if hasScannedCategory {
-                            viewModel.rescanInstallersOnly()
-                        }
-                    }
-                    Spacer()
-                }
-                .padding(.top, 2)
-            }
-
-            if category == .largeFiles {
-                HStack {
-                    Text("Ukuran minimum:")
-                        .font(.caption.weight(.medium))
-                    Picker("", selection: $viewModel.largeFileSizeFilter) {
-                        ForEach(LargeFileSizeFilter.allCases) { filter in
-                            Text(filter.title).tag(filter)
-                        }
-                    }
-                    .labelsHidden()
-                    .pickerStyle(.segmented)
-                    .frame(width: 320)
-                    .onChange(of: viewModel.largeFileSizeFilter) { _, _ in
-                        if hasScannedCategory {
-                            viewModel.rescanCategory(.largeFiles)
-                        }
-                    }
-                    Spacer()
-                }
-                .padding(.top, 2)
-            }
-
-            if category == .systemDeepClean {
-                VStack(alignment: .leading, spacing: 6) {
-                    HStack(spacing: 10) {
-                        Label(
-                            "Pembersihan sistem & snapshot memerlukan password Admin / Touch ID dan bersifat permanen.",
-                            systemImage: "lock.shield"
-                        )
-                        .font(.caption)
-                        .foregroundStyle(.blue)
-
-                        Spacer()
-
-                        Button {
-                            viewModel.thinTimeMachineSnapshots()
-                        } label: {
-                            if viewModel.isThinningSnapshots {
-                                Text("Menipiskan...")
-                            } else {
-                                Label("Tipiskan Snapshot (10 GB)", systemImage: "clock.arrow.2.circlepath")
+                    Button {
+                        viewModel.selectedSection = .category(cat)
+                    } label: {
+                        HStack(spacing: 6) {
+                            Image(systemName: cat.systemImage)
+                                .font(.caption.weight(.semibold))
+                            Text(cat.title)
+                                .font(.caption.weight(isActive ? .bold : .medium))
+                            if scanned && res.totalBytes > 0 {
+                                Text(ByteFormatting.string(from: res.totalBytes))
+                                    .font(.caption2.weight(.semibold))
+                                    .monospacedDigit()
+                                    .opacity(0.8)
                             }
                         }
-                        .controlSize(.small)
-                        .disabled(viewModel.isThinningSnapshots || viewModel.isScanning || viewModel.isCleaning)
+                        .foregroundStyle(isActive ? palette.activePillInk : palette.primaryInk)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 7)
+                        .background(
+                            isActive ? palette.activePillFill : palette.innerSubCardFill,
+                            in: Capsule(style: .continuous)
+                        )
+                        .overlay(
+                            Capsule(style: .continuous)
+                                .strokeBorder(isActive ? Color.white : palette.hairline, lineWidth: 0.8)
+                        )
                     }
-
-                    if let statusMsg = viewModel.snapshotStatusMessage {
-                        Text(statusMsg)
-                            .font(.caption2)
-                            .foregroundStyle(.secondary)
-                    }
+                    .buttonStyle(.plain)
                 }
-                .padding(10)
-                .background(Color.blue.opacity(0.08), in: RoundedRectangle(cornerRadius: 8))
             }
         }
-        .padding(.horizontal, 20)
-        .padding(.vertical, 14)
+    }
+
+    private var headerCard: some View {
+        SpatialGlassCard(cornerRadius: 22, padding: 16) {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(spacing: 12) {
+                    ZStack {
+                        RoundedRectangle(cornerRadius: 12, style: .continuous)
+                            .fill(palette.spatialBlue.opacity(0.16))
+                            .frame(width: 40, height: 40)
+                        Image(systemName: category.systemImage)
+                            .font(.title3.weight(.semibold))
+                            .foregroundStyle(palette.spatialBlue)
+                    }
+
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(category.title)
+                            .font(.title3.weight(.bold))
+                            .foregroundStyle(palette.primaryInk)
+                        Text(category.descriptionText)
+                            .font(.caption)
+                            .foregroundStyle(palette.secondaryInk)
+                    }
+
+                    Spacer()
+
+                    if hasScannedCategory {
+                        Text(ByteFormatting.string(from: categoryResult.totalBytes))
+                            .font(.title3.weight(.bold))
+                            .foregroundStyle(palette.primaryInk)
+                            .monospacedDigit()
+                    }
+
+                    Button {
+                        viewModel.rescanCategory(category)
+                    } label: {
+                        Label(viewModel.t("Scan Kategori Ini", "Scan Category"), systemImage: "arrow.clockwise")
+                    }
+                    .buttonStyle(SpatialPillButtonStyle(variant: .frosted))
+                    .disabled(viewModel.isScanning || viewModel.isCleaning)
+                }
+
+                if category.requiresManualReview {
+                    Label(
+                        viewModel.t(
+                            "Review Manual: item di kategori ini sengaja tidak dicentang otomatis agar kamu bisa memeriksa satu per satu sebelum menghapus.",
+                            "Manual Review: items in this category are intentionally unchecked by default so you can inspect them one by one before deleting."
+                        ),
+                        systemImage: "exclamationmark.triangle.fill"
+                    )
+                    .font(.caption)
+                    .foregroundStyle(palette.spatialOrange)
+                }
+
+                if category == .oldInstallers {
+                    HStack {
+                        Text(viewModel.t("Filter usia file:", "File age filter:"))
+                            .font(.caption.weight(.medium))
+                            .foregroundStyle(palette.secondaryInk)
+                        Picker("", selection: $viewModel.installerAgeFilter) {
+                            ForEach(InstallerAgeFilter.allCases) { filter in
+                                Text(filter.title).tag(filter)
+                            }
+                        }
+                        .labelsHidden()
+                        .pickerStyle(.segmented)
+                        .frame(width: 240)
+                        .onChange(of: viewModel.installerAgeFilter) { _, _ in
+                            if hasScannedCategory {
+                                viewModel.rescanInstallersOnly()
+                            }
+                        }
+                        Spacer()
+                    }
+                }
+
+                if category == .largeFiles {
+                    HStack {
+                        Text(viewModel.t("Ukuran minimum:", "Minimum size:"))
+                            .font(.caption.weight(.medium))
+                            .foregroundStyle(palette.secondaryInk)
+                        Picker("", selection: $viewModel.largeFileSizeFilter) {
+                            ForEach(LargeFileSizeFilter.allCases) { filter in
+                                Text(filter.title).tag(filter)
+                            }
+                        }
+                        .labelsHidden()
+                        .pickerStyle(.segmented)
+                        .frame(width: 320)
+                        .onChange(of: viewModel.largeFileSizeFilter) { _, _ in
+                            if hasScannedCategory {
+                                viewModel.rescanCategory(.largeFiles)
+                            }
+                        }
+                        Spacer()
+                    }
+                }
+
+                if category == .systemDeepClean {
+                    VStack(alignment: .leading, spacing: 6) {
+                        HStack(spacing: 10) {
+                            Label(
+                                viewModel.t(
+                                    "Pembersihan sistem & snapshot memerlukan password Admin / Touch ID dan bersifat permanen.",
+                                    "System & snapshot cleanup requires an Admin password / Touch ID and is permanent."
+                                ),
+                                systemImage: "lock.shield"
+                            )
+                            .font(.caption)
+                            .foregroundStyle(palette.spatialBlue)
+
+                            Spacer()
+
+                            Button {
+                                viewModel.thinTimeMachineSnapshots()
+                            } label: {
+                                if viewModel.isThinningSnapshots {
+                                    Text(viewModel.t("Menipiskan...", "Thinning..."))
+                                } else {
+                                    Label(viewModel.t("Tipiskan Snapshot (10 GB)", "Thin Snapshots (10 GB)"), systemImage: "clock.arrow.2.circlepath")
+                                }
+                            }
+                            .buttonStyle(SpatialPillButtonStyle(variant: .prominent, tint: palette.spatialBlue))
+                            .disabled(viewModel.isThinningSnapshots || viewModel.isScanning || viewModel.isCleaning)
+                        }
+
+                        if let statusMsg = viewModel.snapshotStatusMessage {
+                            Text(statusMsg)
+                                .font(.caption2)
+                                .foregroundStyle(palette.secondaryInk)
+                        }
+                    }
+                    .padding(10)
+                    .background(palette.spatialBlue.opacity(0.10), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                }
+            }
+        }
     }
 
     private var toolbarControls: some View {
-        HStack(spacing: 12) {
-            TextField("Cari nama atau path...", text: $viewModel.searchText)
-                .textFieldStyle(.roundedBorder)
-                .frame(maxWidth: 260)
+        HStack(spacing: 10) {
+            SpatialSearchField(
+                placeholder: viewModel.t("Cari nama atau path...", "Search name or path..."),
+                text: $viewModel.searchText
+            )
+            .frame(maxWidth: 260)
 
-            Picker("Urutkan", selection: $viewModel.sortOrder) {
+            Picker(viewModel.t("Urutkan", "Sort"), selection: $viewModel.sortOrder) {
                 ForEach(ItemSortOrder.allCases) { order in
-                    Text(order.rawValue).tag(order)
+                    Text(order.title).tag(order)
                 }
             }
             .labelsHidden()
-            .frame(width: 110)
+            .frame(width: 115)
 
             Spacer()
 
             let selectedCount = viewModel.selectedItems(in: category).count
-            Text("\(selectedCount)/\(categoryResult.items.count) dipilih")
-                .font(.caption)
-                .foregroundStyle(.secondary)
+            Text(viewModel.t("\(selectedCount)/\(categoryResult.items.count) dipilih", "\(selectedCount)/\(categoryResult.items.count) selected"))
+                .font(.caption.weight(.medium))
+                .foregroundStyle(palette.secondaryInk)
                 .monospacedDigit()
 
-            Button("Pilih Semua") {
+            Button(viewModel.t("Pilih Semua", "Select All")) {
                 viewModel.selectAll(in: category)
             }
-            .controlSize(.small)
+            .buttonStyle(SpatialPillButtonStyle(variant: .frosted))
 
-            Button("Batal Pilih") {
+            Button(viewModel.t("Batal Pilih", "Clear")) {
                 viewModel.deselectAll(in: category)
             }
-            .controlSize(.small)
+            .buttonStyle(SpatialPillButtonStyle(variant: .frosted))
         }
-        .padding(.horizontal, 20)
-        .padding(.vertical, 10)
     }
 
     private var footerBar: some View {
         HStack {
             let categorySelectedBytes = viewModel.selectedBytes(in: category)
             VStack(alignment: .leading, spacing: 2) {
-                Text("Dipilih di kategori ini: \(ByteFormatting.string(from: categorySelectedBytes))")
-                    .font(.subheadline.weight(.semibold))
+                Text("\(viewModel.t("Dipilih di kategori ini", "Selected in this category")): \(ByteFormatting.string(from: categorySelectedBytes))")
+                    .font(.subheadline.weight(.bold))
+                    .foregroundStyle(palette.primaryInk)
                     .monospacedDigit()
                 if viewModel.selectedItems.count > viewModel.selectedItems(in: category).count {
-                    Text("Total semua kategori terpilih: \(ByteFormatting.string(from: viewModel.selectedTotalBytes))")
+                    Text("\(viewModel.t("Total semua kategori terpilih", "Total selected across categories")): \(ByteFormatting.string(from: viewModel.selectedTotalBytes))")
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(palette.secondaryInk)
                 }
             }
 
@@ -270,15 +357,20 @@ struct CategoryDetailView: View {
             .pickerStyle(.segmented)
             .frame(width: 200)
 
-            Button("Bersihkan Sekarang") {
+            Button(viewModel.t("Bersihkan Sekarang", "Clean Now")) {
                 viewModel.requestCleanConfirmation()
             }
-            .buttonStyle(.borderedProminent)
+            .buttonStyle(SpatialPillButtonStyle(variant: .prominent, tint: palette.spatialGreen))
             .disabled(viewModel.selectedItems.isEmpty || viewModel.isScanning || viewModel.isCleaning)
         }
         .padding(.horizontal, 20)
         .padding(.vertical, 12)
-        .background(.bar)
+        .background(palette.innerCardFill)
+        .overlay(alignment: .top) {
+            Rectangle()
+                .fill(palette.hairline)
+                .frame(height: 0.8)
+        }
     }
 }
 
@@ -288,8 +380,11 @@ private struct ScannedItemRow: View {
     let onToggle: () -> Void
     let onReveal: () -> Void
     let onExclude: () -> Void
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
+        let palette = SpatialPalette(colorScheme: colorScheme)
+
         HStack(spacing: 12) {
             Toggle("", isOn: Binding(
                 get: { isSelected },
@@ -301,7 +396,7 @@ private struct ScannedItemRow: View {
             if case .timeMachineSnapshot = item.kind {
                 Image(systemName: "clock.arrow.2.circlepath")
                     .font(.title3)
-                    .foregroundStyle(.blue)
+                    .foregroundStyle(palette.spatialBlue)
                     .frame(width: 24, height: 24)
             } else {
                 Image(nsImage: NSWorkspace.shared.icon(forFile: item.url.path))
@@ -313,35 +408,36 @@ private struct ScannedItemRow: View {
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
                     Text(item.name)
-                        .font(.body)
+                        .font(.body.weight(.medium))
+                        .foregroundStyle(palette.primaryInk)
                         .lineLimit(1)
                         .truncationMode(.middle)
                     if item.requiresAdminPrivilege {
                         Text("Admin")
-                            .font(.caption2.weight(.medium))
+                            .font(.caption2.weight(.semibold))
                             .padding(.horizontal, 6)
                             .padding(.vertical, 1)
-                            .background(Color.blue.opacity(0.15), in: Capsule())
-                            .foregroundStyle(.blue)
+                            .background(palette.spatialBlue.opacity(0.16), in: Capsule())
+                            .foregroundStyle(palette.spatialBlue)
                     } else if item.requiresPermanentDelete {
-                        Text("Permanen")
-                            .font(.caption2.weight(.medium))
+                        Text(L10n.tr("Permanen", "Permanent"))
+                            .font(.caption2.weight(.semibold))
                             .padding(.horizontal, 6)
                             .padding(.vertical, 1)
-                            .background(Color.orange.opacity(0.15), in: Capsule())
-                            .foregroundStyle(.orange)
+                            .background(palette.spatialOrange.opacity(0.16), in: Capsule())
+                            .foregroundStyle(palette.spatialOrange)
                     }
                 }
                 HStack(spacing: 8) {
                     Text(item.displayPath)
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(palette.secondaryInk)
                         .lineLimit(1)
                         .truncationMode(.middle)
                     if let date = item.modifiedDate {
                         Text("• \(date.formatted(date: .abbreviated, time: .omitted))")
                             .font(.caption)
-                            .foregroundStyle(.tertiary)
+                            .foregroundStyle(palette.tertiaryInk)
                     }
                 }
             }
@@ -351,33 +447,38 @@ private struct ScannedItemRow: View {
             if case .timeMachineSnapshot = item.kind {
                 Text("Snapshot")
                     .font(.caption.weight(.medium))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(palette.secondaryInk)
             } else {
                 Text(ByteFormatting.string(from: item.sizeBytes))
-                    .font(.body.weight(.medium))
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(palette.primaryInk)
                     .monospacedDigit()
             }
 
             if case .filesystem = item.kind {
-                HStack(spacing: 4) {
+                HStack(spacing: 6) {
                     Button {
                         onReveal()
                     } label: {
                         Image(systemName: "folder")
+                            .foregroundStyle(palette.secondaryInk)
                     }
                     .buttonStyle(.borderless)
-                    .help("Tampilkan di Finder")
+                    .help(L10n.tr("Tampilkan di Finder", "Reveal in Finder"))
 
                     Button {
                         onExclude()
                     } label: {
                         Image(systemName: "hand.raised")
+                            .foregroundStyle(palette.secondaryInk)
                     }
                     .buttonStyle(.borderless)
-                    .help("Kecualikan dari pembersihan")
+                    .help(L10n.tr("Kecualikan dari pembersihan", "Exclude from cleaning"))
                 }
             }
         }
-        .padding(.vertical, 3)
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
+        .spatialGlassCard(cornerRadius: 16, isSubCard: true)
     }
 }

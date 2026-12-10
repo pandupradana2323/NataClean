@@ -10,9 +10,9 @@
 
 # Native macOS Cleaner & Performance Monitor
 
-<code>npx nataclean</code> · <code>v3.2.0</code>
+<code>npx nataclean</code> · <code>v3.3.0</code>
 
-[npm](https://www.npmjs.com/package/nataclean) · [Download](https://github.com/pandupradana2323/NataClean/releases/latest) · [v3.2.0](#yang-baru-di-v320) · [Fitur](#fitur) · [Install](#install) · [Update](#update) · [Build](#build-dari-source) · [Keamanan](#keamanan) · [FAQ](#faq)
+[npm](https://www.npmjs.com/package/nataclean) · [Download](https://github.com/pandupradana2323/NataClean/releases/latest) · [v3.3.0](#yang-baru-di-v330) · [Fitur](#fitur) · [Install](#install) · [Update](#update) · [Build](#build-dari-source) · [Keamanan](#keamanan) · [FAQ](#faq)
 
 [![npm](https://img.shields.io/npm/v/nataclean?style=flat-square&color=cb3837&label=npm)](https://www.npmjs.com/package/nataclean)
 [![Release](https://img.shields.io/github/v/release/pandupradana2323/NataClean?style=flat-square&color=0ea5a4&label=release)](https://github.com/pandupradana2323/NataClean/releases/latest)
@@ -26,6 +26,16 @@
 ---
 
 **NataClean** adalah aplikasi utilitas native macOS yang dibangun dengan Swift 6 dan SwiftUI untuk membersihkan sampah sistem, membebaskan RAM dan cache jaringan dalam satu klik, memantau kesehatan Mac dari Menu Bar, serta menghapus aplikasi pihak ketiga hingga ke sisa berkasnya di `~/Library`. Ringan, gratis, tanpa Electron, dan berjalan 100% lokal tanpa telemetri.
+
+## Yang Baru di v3.3.0
+
+- **Antarmuka Full-Floating Spatial Glassmorphism (Light & Dark)**: Jendela kaca transparan melayang 4-bagian bergaya visionOS (*Top Command/Search Pill Bar* dengan switch **Light / Dark** & popover pengingat, *Left Floating Icon Rail*, *Bento Overview Dashboard* dengan 4 ring indikator, serta *Bottom Floating Dock Bar*), selaras dengan widget Menu Bar Light/Dark.
+- **Dev & Proyek — Proyek Dormant, AI/LLM Caches, Backup iOS & Docker**:
+  - **Cache AI/LLM & Modern Dev**: Sampah Developer kini mendeteksi model HuggingFace (`~/.cache/huggingface/hub`), PyTorch (`~/.cache/torch`), Whisper (`~/.cache/whisper`), Playwright (`~/Library/Caches/ms-playwright`), Puppeteer (`~/.cache/puppeteer`), dan Cargo registry cache (`~/.cargo/registry/cache`).
+  - **Proyek Dormant**: Pindai folder kerja (`~/Developer`, `~/Projects`, `~/Code`, `~/Workspace`, `~/Documents`, `~/Desktop`, atau folder pilihan) untuk menemukan `node_modules`, `.venv`/`venv`, `target`, `.build`, `.next`, `.nuxt`, dan `Pods` yang tidak aktif > 30 / > 90 hari, lengkap dengan verifikasi penanda proyek (`package.json`, `Cargo.toml`, `Package.swift`, dll.) sebelum dibersihkan.
+  - **Backup iOS/iPadOS & Docker/OrbStack**: Tinjau backup perangkat lokal di `~/Library/Application Support/MobileSync/Backup` serta pantau/bersihkan build cache dan dangling images Docker tanpa menyentuh volume data.
+- **Toolkit Maintenance macOS & Inspektor Sleep Assertions**: Rebuild **Launch Services** (`lsregister`), bersihkan **Font Cache** (`atsutil`), indeks ulang **Spotlight** (`mdutil -E /`), serta inspeksi proses yang menahan Mac agar tidak tidur (`pmset -g assertions`).
+- **Pemeriksa Pembaruan In-App & Multi-Bahasa (ID / EN)**: Periksa rilis terbaru langsung dari **Pengaturan**, unduh DMG atau salin perintah `npx nataclean`, serta ganti bahasa antarmuka (**Bahasa Indonesia**, **English**, atau **Ikuti Sistem**) secara instan.
 
 ## Yang Baru di v3.2.0
 
@@ -47,7 +57,10 @@ Setiap modul dirancang agar cepat dijalankan dan tetap menjaga file penting teta
 | Smart Trash Watcher | Pantau `~/.Trash` secara otomatis saat aplikasi `.app` dibuang lewat Finder dan tawarkan pembersihan file sisanya | Pembersihan sisa otomatis ala AppCleaner |
 | Space Lens | Peta visual *Treemap* interaktif & daftar ukuran folder/file terbesar dengan *drill-down* dan pindah ke Trash | Menemukan pemakan storage tersembunyi |
 | File Duplikat | Deteksi file kembar (`> 100 KB` hingga `> 50 MB`) di folder pengguna atau folder pilihan via `SHA-256`; minimal 1 salinan selalu aman | Membersihkan file ganda di folder kerja |
+| Dev & Proyek | Pindai proyek dormant (`node_modules`, `.venv`, `target`, `.build`, `.next`, `Pods`), backup iOS lokal, dan Docker build cache | Membersihkan artefak proyek lama |
+| Maintenance & Sleep | Rebuild Launch Services, flush Font Cache, indeks ulang Spotlight, dan inspeksi proses penahan tidur (`pmset`) | Merawat sistem & cek Mac susah tidur |
 | Item Startup | Kelola `LaunchAgents` pihak ketiga di `~/Library` dan `/Library` dengan toggle aktif/nonaktif | Mengurangi aplikasi yang jalan saat login |
+| Multi-Bahasa & Updater | Pilih bahasa Indonesia / English / Sistem secara instan & cek pembaruan rilis GitHub langsung dari Pengaturan | Kustomisasi bahasa & update pengguna DMG |
 
 <details>
 <summary>Lihat daftar lengkap 10 kategori pembersihan</summary>
@@ -61,7 +74,7 @@ Setiap modul dirancang agar cepat dijalankan dan tetap menjaga file penting teta
 #### Deep Clean
 - **Cache Browser** (Chrome, Safari, Arc, Brave, Edge, Firefox — cookie, login, bookmark, dan history dilindungi)
 - **Cache Chat & Media** (WhatsApp, Telegram, Discord, Slack, Spotify, VS Code, Cursor, Apple Mail Downloads)
-- **Sampah Developer** (`DerivedData`, `iOS DeviceSupport`, Simulator, Homebrew, `npm`/`pnpm`/`Yarn`/`Bun`, `pip`/`uv`, CocoaPods, SwiftPM, Gradle, Go)
+- **Sampah Developer** (`DerivedData`, `iOS DeviceSupport`, Simulator, Homebrew, `npm`/`pnpm`/`Yarn`/`Bun`, `pip`/`uv`, CocoaPods, SwiftPM, Gradle, Go, Cargo, plus cache AI/LLM HuggingFace, PyTorch, Whisper, Playwright, Puppeteer)
 - **Sisa Aplikasi** (Review manual folder yatim di `~/Library`)
 - **File Besar** (Review manual file besar di `Downloads`, `Desktop`, `Documents`, `Movies`)
 - **Sistem & Snapshot** (`/Library/Caches`, `/Library/Logs`, dan Time Machine Local Snapshots dengan otorisasi Admin)
@@ -93,7 +106,7 @@ curl -fsSL https://raw.githubusercontent.com/pandupradana2323/NataClean/main/scr
 
 ### Download Installer DMG
 
-Unduh `NataClean-3.2.0-universal.dmg` (mendukung Apple Silicon & Intel, macOS 14+) dari halaman [GitHub Releases](https://github.com/pandupradana2323/NataClean/releases/latest):
+Unduh `NataClean-3.3.0-universal.dmg` (mendukung Apple Silicon & Intel, macOS 14+) dari halaman [GitHub Releases](https://github.com/pandupradana2323/NataClean/releases/latest):
 
 1. Buka file `.dmg`, lalu tarik `NataClean.app` ke folder **Applications** (jangan dijalankan langsung dari dalam `.dmg`).
 2. Karena aplikasi belum di-notarize dengan sertifikat Apple Developer berbayar, pada pembukaan pertama pilih **Open Anyway** di **System Settings → Privacy & Security**, atau jalankan sekali di Terminal:

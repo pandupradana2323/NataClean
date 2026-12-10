@@ -52,7 +52,28 @@ struct MainWindowBridge: NSViewRepresentable {
             if let window {
                 Task { @MainActor in
                     WindowCoordinator.shared.mainWindow = window
+                    Self.configureFloatingGlassWindow(window)
                 }
+            }
+        }
+
+        @MainActor
+        static func configureFloatingGlassWindow(_ window: NSWindow) {
+            window.styleMask.insert(.fullSizeContentView)
+            window.titlebarAppearsTransparent = true
+            window.titleVisibility = .hidden
+            window.isOpaque = false
+            window.backgroundColor = .clear
+            window.hasShadow = false
+            window.isMovableByWindowBackground = true
+
+            window.standardWindowButton(.closeButton)?.isHidden = true
+            window.standardWindowButton(.miniaturizeButton)?.isHidden = true
+            window.standardWindowButton(.zoomButton)?.isHidden = true
+
+            if let contentView = window.contentView {
+                contentView.wantsLayer = true
+                contentView.layer?.backgroundColor = NSColor.clear.cgColor
             }
         }
     }
@@ -65,6 +86,7 @@ struct MainWindowBridge: NSViewRepresentable {
         if let window = nsView.window {
             Task { @MainActor in
                 WindowCoordinator.shared.mainWindow = window
+                CoordinatorView.configureFloatingGlassWindow(window)
             }
         }
     }
@@ -166,13 +188,14 @@ struct NataCleanApp: App {
     var body: some Scene {
         Window("NataClean", id: "main") {
             MainContentView(viewModel: viewModel)
-                .frame(minWidth: 920, minHeight: 620)
+                .frame(minWidth: 980, minHeight: 660)
         }
-        .defaultSize(width: 1080, height: 700)
+        .windowStyle(.hiddenTitleBar)
+        .defaultSize(width: 1180, height: 760)
         .windowResizability(.contentMinSize)
         .commands {
             CommandGroup(replacing: .appSettings) {
-                Button("Pengaturan...") {
+                Button(L10n.tr("Pengaturan...", "Settings...")) {
                     viewModel.selectedSection = .settings
                     WindowCoordinator.shared.reopenMainWindow()
                 }
@@ -180,7 +203,7 @@ struct NataCleanApp: App {
             }
 
             CommandMenu("NataClean") {
-                Button("Scan Cepat") {
+                Button(L10n.tr("Scan Cepat", "Quick Scan")) {
                     viewModel.startQuickScan()
                     WindowCoordinator.shared.reopenMainWindow()
                 }
@@ -192,30 +215,38 @@ struct NataCleanApp: App {
                 }
                 .keyboardShortcut("r", modifiers: .command)
 
-                Button("Boost Performa") {
+                Button(L10n.tr("Boost Performa", "Performance Boost")) {
                     viewModel.runInstantBoost()
                 }
                 .keyboardShortcut("b", modifiers: [.command, .shift])
 
                 Divider()
 
-                Button("Ringkasan") {
+                Button(L10n.tr("Ringkasan", "Overview")) {
                     viewModel.selectedSection = .overview
                     WindowCoordinator.shared.reopenMainWindow()
                 }
                 .keyboardShortcut("1", modifiers: .command)
 
-                Button("Performa & Boost") {
+                Button(L10n.tr("Performa & Boost", "Performance & Boost")) {
                     viewModel.selectedSection = .performance
                     WindowCoordinator.shared.reopenMainWindow()
                 }
                 .keyboardShortcut("2", modifiers: .command)
 
-                Button("Uninstall Aplikasi") {
+                Button(L10n.tr("Uninstall Aplikasi", "App Uninstaller")) {
                     viewModel.selectedSection = .uninstaller
                     WindowCoordinator.shared.reopenMainWindow()
                 }
                 .keyboardShortcut("3", modifiers: .command)
+
+                Divider()
+
+                Button(L10n.tr("Periksa Pembaruan...", "Check for Updates...")) {
+                    viewModel.selectedSection = .settings
+                    WindowCoordinator.shared.reopenMainWindow()
+                    viewModel.checkForUpdates()
+                }
             }
         }
 

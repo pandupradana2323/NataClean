@@ -4,41 +4,51 @@ import SwiftUI
 
 struct UninstallerView: View {
     @Bindable var viewModel: AppViewModel
+    @Environment(\.colorScheme) private var colorScheme
+
+    private var palette: SpatialPalette {
+        SpatialPalette(colorScheme: colorScheme)
+    }
 
     var body: some View {
-        VStack(spacing: 0) {
-            headerBar
-            Divider()
+        VStack(spacing: 14) {
+            headerCard
+                .padding(.horizontal, 20)
+                .padding(.top, 20)
 
             if viewModel.isScanningApps {
                 VStack(spacing: 12) {
                     ProgressView()
-                    Text("Memindai aplikasi terpasang dan file terkait...")
+                    Text(viewModel.t("Memindai aplikasi terpasang dan file terkait...", "Scanning installed apps and related files..."))
                         .font(.subheadline)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(palette.secondaryInk)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if viewModel.installedApps.isEmpty {
-                ContentUnavailableView {
-                    Label("Tidak Ada Aplikasi Pihak Ketiga", systemImage: "shippingbox")
-                } description: {
-                    Text("Aplikasi bawaan macOS dan NataClean disembunyikan demi keamanan.")
-                } actions: {
-                    Button("Scan Ulang") {
+                SpatialEmptyState(
+                    title: viewModel.t("Tidak Ada Aplikasi Pihak Ketiga", "No Third-Party Apps Found"),
+                    systemImage: "shippingbox",
+                    description: viewModel.t("Aplikasi bawaan macOS dan NataClean disembunyikan demi keamanan.", "Built-in macOS apps and NataClean are hidden for safety."),
+                    iconTint: palette.spatialOrange
+                ) {
+                    Button(viewModel.t("Scan Ulang", "Rescan")) {
                         viewModel.scanInstalledApps()
                     }
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(SpatialPillButtonStyle(variant: .prominent, tint: palette.spatialBlue))
                 }
             } else {
-                HSplitView {
+                HStack(spacing: 14) {
                     appListPane
-                        .frame(minWidth: 260, idealWidth: 300, maxWidth: 360)
+                        .frame(width: 300)
 
                     appDetailPane
-                        .frame(minWidth: 360, maxWidth: .infinity, maxHeight: .infinity)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
+                .padding(.horizontal, 20)
+                .padding(.bottom, 20)
             }
         }
+        .background(Color.clear)
         .onAppear {
             if !viewModel.hasScannedApps && !viewModel.isScanningApps {
                 viewModel.scanInstalledApps()
@@ -46,219 +56,278 @@ struct UninstallerView: View {
         }
     }
 
-    private var headerBar: some View {
-        HStack {
-            VStack(alignment: .leading, spacing: 4) {
-                Label("Uninstall Aplikasi", systemImage: "shippingbox.and.arrow.backward")
-                    .font(.title2.weight(.bold))
-                Text("Hapus aplikasi beserta seluruh file sisa di ~/Library secara bersih, atau reset pengaturannya saja.")
+    private var headerCard: some View {
+        SpatialGlassCard(cornerRadius: 22, padding: 16) {
+            HStack {
+                VStack(alignment: .leading, spacing: 4) {
+                    Label(viewModel.t("Uninstall Aplikasi", "App Uninstaller"), systemImage: "shippingbox.and.arrow.backward")
+                        .font(.title3.weight(.bold))
+                        .foregroundStyle(palette.primaryInk)
+                    Text(viewModel.t(
+                        "Hapus aplikasi beserta seluruh file sisa di ~/Library secara bersih, atau reset pengaturannya saja.",
+                        "Completely remove apps along with leftover files in ~/Library, or reset their data only."
+                    ))
                     .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-
-            Spacer()
-
-            if viewModel.hasScannedApps {
-                VStack(alignment: .trailing, spacing: 2) {
-                    Text("\(viewModel.installedApps.count) aplikasi")
-                        .font(.subheadline.weight(.semibold))
-                    Text(ByteFormatting.string(from: viewModel.totalInstalledAppsBytes))
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .monospacedDigit()
+                    .foregroundStyle(palette.secondaryInk)
                 }
-            }
 
-            Button {
-                viewModel.scanInstalledApps()
-            } label: {
-                Label("Scan Ulang", systemImage: "arrow.clockwise")
+                Spacer()
+
+                if viewModel.hasScannedApps {
+                    VStack(alignment: .trailing, spacing: 2) {
+                        Text("\(viewModel.installedApps.count) \(viewModel.t("aplikasi", "apps"))")
+                            .font(.subheadline.weight(.bold))
+                            .foregroundStyle(palette.primaryInk)
+                        Text(ByteFormatting.string(from: viewModel.totalInstalledAppsBytes))
+                            .font(.caption)
+                            .foregroundStyle(palette.secondaryInk)
+                            .monospacedDigit()
+                    }
+                    .padding(.trailing, 8)
+                }
+
+                Button {
+                    viewModel.scanInstalledApps()
+                } label: {
+                    Label(viewModel.t("Scan Ulang", "Rescan"), systemImage: "arrow.clockwise")
+                }
+                .buttonStyle(SpatialPillButtonStyle(variant: .frosted))
+                .disabled(viewModel.isScanningApps || viewModel.isUninstalling)
             }
-            .controlSize(.small)
-            .disabled(viewModel.isScanningApps || viewModel.isUninstalling)
         }
-        .padding(.horizontal, 20)
-        .padding(.vertical, 14)
     }
 
     private var appListPane: some View {
-        VStack(spacing: 0) {
-            TextField("Cari nama aplikasi atau bundle ID...", text: $viewModel.appSearchText)
-                .textFieldStyle(.roundedBorder)
-                .padding(10)
+        SpatialGlassCard(cornerRadius: 22, padding: 12) {
+            VStack(spacing: 10) {
+                SpatialSearchField(
+                    placeholder: viewModel.t("Cari aplikasi / bundle ID...", "Search app or bundle ID..."),
+                    text: $viewModel.appSearchText
+                )
 
-            Divider()
+                ScrollView {
+                    LazyVStack(spacing: 6) {
+                        ForEach(viewModel.filteredInstalledApps) { app in
+                            let isCurrent = viewModel.selectedApp?.id == app.id
+                            Button {
+                                viewModel.selectApp(app)
+                            } label: {
+                                HStack(spacing: 10) {
+                                    Image(nsImage: NSWorkspace.shared.icon(forFile: app.bundleURL.path))
+                                        .resizable()
+                                        .aspectRatio(contentMode: .fit)
+                                        .frame(width: 28, height: 28)
 
-            List(viewModel.filteredInstalledApps) { app in
-                let isCurrent = viewModel.selectedApp?.id == app.id
-                Button {
-                    viewModel.selectApp(app)
-                } label: {
-                    HStack(spacing: 10) {
-                        Image(nsImage: NSWorkspace.shared.icon(forFile: app.bundleURL.path))
-                            .resizable()
-                            .aspectRatio(contentMode: .fit)
-                            .frame(width: 28, height: 28)
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text(app.name)
+                                            .font(.subheadline.weight(isCurrent ? .bold : .medium))
+                                            .foregroundStyle(isCurrent ? palette.activePillInk : palette.primaryInk)
+                                            .lineLimit(1)
+                                        HStack(spacing: 5) {
+                                            if let version = app.version {
+                                                Text("v\(version)")
+                                            }
+                                            Text("• \(app.relatedFiles.count) file")
+                                        }
+                                        .font(.caption2)
+                                        .foregroundStyle(isCurrent ? palette.activePillInk.opacity(0.65) : palette.secondaryInk)
+                                    }
 
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(app.name)
-                                .font(.body.weight(isCurrent ? .semibold : .regular))
-                                .lineLimit(1)
-                            HStack(spacing: 6) {
-                                if let version = app.version {
-                                    Text("v\(version)")
+                                    Spacer()
+
+                                    Text(ByteFormatting.string(from: app.totalSizeBytes))
+                                        .font(.caption.weight(.semibold))
+                                        .foregroundStyle(isCurrent ? palette.activePillInk.opacity(0.8) : palette.secondaryInk)
+                                        .monospacedDigit()
                                 }
-                                Text("• \(app.relatedFiles.count) file")
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 8)
+                                .background(
+                                    isCurrent ? palette.activePillFill : palette.innerSubCardFill,
+                                    in: RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                )
+                                .shadow(color: isCurrent ? palette.cardShadowColor : .clear, radius: 4, y: 1)
                             }
-                            .font(.caption2)
-                            .foregroundStyle(.secondary)
+                            .buttonStyle(.plain)
                         }
-
-                        Spacer()
-
-                        Text(ByteFormatting.string(from: app.totalSizeBytes))
-                            .font(.caption.weight(.medium))
-                            .foregroundStyle(.secondary)
-                            .monospacedDigit()
                     }
-                    .padding(.vertical, 4)
-                    .padding(.horizontal, 6)
-                    .background(isCurrent ? Color.accentColor.opacity(0.14) : Color.clear, in: RoundedRectangle(cornerRadius: 6))
                 }
-                .buttonStyle(.plain)
             }
-            .listStyle(.plain)
         }
     }
 
     @ViewBuilder
     private var appDetailPane: some View {
         if let app = viewModel.selectedApp {
-            VStack(spacing: 0) {
-                HStack(spacing: 14) {
-                    Image(nsImage: NSWorkspace.shared.icon(forFile: app.bundleURL.path))
-                        .resizable()
-                        .aspectRatio(contentMode: .fit)
-                        .frame(width: 48, height: 48)
-
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(app.name)
-                            .font(.title3.weight(.bold))
-                        HStack(spacing: 8) {
-                            if let bundleID = app.bundleIdentifier {
-                                Text(bundleID)
-                            }
-                            if let version = app.version {
-                                Text("• v\(version)")
-                            }
-                        }
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                    }
-
-                    Spacer()
-
-                    VStack(alignment: .trailing, spacing: 2) {
-                        Text(ByteFormatting.string(from: app.totalSizeBytes))
-                            .font(.title3.weight(.semibold))
-                            .monospacedDigit()
-                        Text("\(app.relatedFiles.count) file terkait")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                }
-                .padding(16)
-
-                Divider()
-
-                List(app.relatedFiles) { file in
-                    HStack(spacing: 10) {
-                        Toggle("", isOn: Binding(
-                            get: { viewModel.isUninstallFileSelected(file) },
-                            set: { _ in viewModel.toggleUninstallFile(file) }
-                        ))
-                        .toggleStyle(.checkbox)
-                        .labelsHidden()
-
-                        Image(nsImage: NSWorkspace.shared.icon(forFile: file.url.path))
+            SpatialGlassCard(cornerRadius: 22, padding: 0) {
+                VStack(spacing: 0) {
+                    HStack(spacing: 14) {
+                        Image(nsImage: NSWorkspace.shared.icon(forFile: app.bundleURL.path))
                             .resizable()
                             .aspectRatio(contentMode: .fit)
-                            .frame(width: 20, height: 20)
+                            .frame(width: 48, height: 48)
 
-                        VStack(alignment: .leading, spacing: 2) {
-                            HStack(spacing: 6) {
-                                Text(file.name)
-                                    .font(.body)
-                                    .lineLimit(1)
-                                    .truncationMode(.middle)
-                                Text(file.kind.rawValue)
-                                    .font(.caption2.weight(.medium))
-                                    .padding(.horizontal, 6)
-                                    .padding(.vertical, 1)
-                                    .background(
-                                        file.kind == .appBundle ? Color.accentColor.opacity(0.15) : Color.secondary.opacity(0.14),
-                                        in: Capsule()
-                                    )
-                                    .foregroundStyle(file.kind == .appBundle ? Color.accentColor : Color.secondary)
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(app.name)
+                                .font(.title3.weight(.bold))
+                                .foregroundStyle(palette.primaryInk)
+                            HStack(spacing: 8) {
+                                if let bundleID = app.bundleIdentifier {
+                                    Text(bundleID)
+                                }
+                                if let version = app.version {
+                                    Text("• v\(version)")
+                                }
                             }
-                            Text(file.displayPath)
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                                .lineLimit(1)
-                                .truncationMode(.middle)
+                            .font(.caption)
+                            .foregroundStyle(palette.secondaryInk)
                         }
 
                         Spacer()
 
-                        Text(ByteFormatting.string(from: file.sizeBytes))
-                            .font(.body.weight(.medium))
-                            .monospacedDigit()
-
-                        Button {
-                            viewModel.revealURLInFinder(file.url)
-                        } label: {
-                            Image(systemName: "folder")
-                        }
-                        .buttonStyle(.borderless)
-                        .help("Tampilkan di Finder")
-                    }
-                    .padding(.vertical, 2)
-                }
-                .listStyle(.inset)
-
-                Divider()
-
-                HStack(spacing: 12) {
-                    let hasDataFiles = app.relatedFiles.contains { $0.kind != .appBundle && viewModel.isUninstallFileSelected($0) }
-                    Button("Reset Aplikasi") {
-                        viewModel.requestUninstall(resetOnly: true)
-                    }
-                    .disabled(!hasDataFiles || viewModel.isUninstalling || viewModel.isScanningApps)
-                    .help("Hapus cache & pengaturan aplikasi saja tanpa menghapus aplikasinya")
-
-                    Spacer()
-
-                    Picker("Mode:", selection: $viewModel.deletionMode) {
-                        ForEach(DeletionMode.allCases) { mode in
-                            Text(mode.shortTitle).tag(mode)
+                        VStack(alignment: .trailing, spacing: 2) {
+                            Text(ByteFormatting.string(from: app.totalSizeBytes))
+                                .font(.title3.weight(.bold))
+                                .foregroundStyle(palette.primaryInk)
+                                .monospacedDigit()
+                            Text("\(app.relatedFiles.count) \(viewModel.t("file terkait", "related files"))")
+                                .font(.caption)
+                                .foregroundStyle(palette.secondaryInk)
                         }
                     }
-                    .pickerStyle(.segmented)
-                    .frame(width: 180)
+                    .padding(16)
 
-                    Button("Uninstall Aplikasi") {
-                        viewModel.requestUninstall(resetOnly: false)
+                    Rectangle()
+                        .fill(palette.hairline)
+                        .frame(height: 0.8)
+
+                    ScrollView {
+                        LazyVStack(spacing: 8) {
+                            ForEach(app.relatedFiles) { file in
+                                relatedFileRow(file)
+                            }
+                        }
+                        .padding(14)
                     }
-                    .buttonStyle(.borderedProminent)
-                    .tint(.red)
-                    .disabled(viewModel.selectedUninstallFiles.isEmpty || viewModel.isUninstalling || viewModel.isScanningApps)
+
+                    Rectangle()
+                        .fill(palette.hairline)
+                        .frame(height: 0.8)
+
+                    HStack(spacing: 10) {
+                        let hasDataFiles = app.relatedFiles.contains { $0.kind != .appBundle && viewModel.isUninstallFileSelected($0) }
+                        Button(viewModel.t("Reset Aplikasi", "Reset App")) {
+                            viewModel.requestUninstall(resetOnly: true)
+                        }
+                        .buttonStyle(SpatialPillButtonStyle(variant: .frosted))
+                        .disabled(!hasDataFiles || viewModel.isUninstalling || viewModel.isScanningApps)
+                        .help(viewModel.t(
+                            "Hapus cache & pengaturan aplikasi saja tanpa menghapus aplikasinya",
+                            "Remove only app caches & preferences without deleting the app"
+                        ))
+
+                        Spacer()
+
+                        Picker("Mode:", selection: $viewModel.deletionMode) {
+                            ForEach(DeletionMode.allCases) { mode in
+                                Text(mode.shortTitle).tag(mode)
+                            }
+                        }
+                        .pickerStyle(.segmented)
+                        .frame(width: 180)
+
+                        Button(viewModel.t("Uninstall Aplikasi", "Uninstall App")) {
+                            viewModel.requestUninstall(resetOnly: false)
+                        }
+                        .buttonStyle(SpatialPillButtonStyle(variant: .danger))
+                        .disabled(viewModel.selectedUninstallFiles.isEmpty || viewModel.isUninstalling || viewModel.isScanningApps)
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 12)
                 }
-                .padding(.horizontal, 16)
-                .padding(.vertical, 12)
-                .background(.bar)
             }
         } else {
-            ContentUnavailableView("Pilih Aplikasi", systemImage: "cursorarrow.click")
+            SpatialEmptyState(
+                title: viewModel.t("Pilih Aplikasi", "Select an App"),
+                systemImage: "cursorarrow.click",
+                description: viewModel.t("Pilih aplikasi di daftar sebelah kiri untuk melihat file terkait.", "Select an app from the left list to inspect related files.")
+            )
         }
+    }
+
+    private func relatedFileRow(_ file: AppRelatedFile) -> some View {
+        let exclusionReason = viewModel.uninstallExclusionReason(for: file)
+
+        return HStack(spacing: 10) {
+            Toggle("", isOn: Binding(
+                get: { viewModel.isUninstallFileSelected(file) },
+                set: { _ in viewModel.toggleUninstallFile(file) }
+            ))
+            .toggleStyle(.checkbox)
+            .labelsHidden()
+
+            Image(nsImage: NSWorkspace.shared.icon(forFile: file.url.path))
+                .resizable()
+                .aspectRatio(contentMode: .fit)
+                .frame(width: 20, height: 20)
+
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: 6) {
+                    Text(file.name)
+                        .font(.body)
+                        .foregroundStyle(palette.primaryInk)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                    Text(file.kind.title)
+                        .font(.caption2.weight(.medium))
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 1)
+                        .background(
+                            file.kind == .appBundle ? palette.spatialBlue.opacity(0.16) : palette.subtleWellFill,
+                            in: Capsule()
+                        )
+                        .foregroundStyle(file.kind == .appBundle ? palette.spatialBlue : palette.secondaryInk)
+
+                    if exclusionReason != nil {
+                        Text(viewModel.t("Dikecualikan", "Excluded"))
+                            .font(.caption2.weight(.medium))
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 1)
+                            .background(palette.spatialOrange.opacity(0.16), in: Capsule())
+                            .foregroundStyle(palette.spatialOrange)
+                    }
+                }
+                Text(file.displayPath)
+                    .font(.caption)
+                    .foregroundStyle(palette.secondaryInk)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                if let exclusionReason {
+                    Text("\(viewModel.t("Dilewati saat pembersihan", "Skipped during cleanup")): \(exclusionReason)")
+                        .font(.caption2)
+                        .foregroundStyle(palette.spatialOrange)
+                        .lineLimit(2)
+                }
+            }
+
+            Spacer()
+
+            Text(ByteFormatting.string(from: file.sizeBytes))
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(palette.primaryInk)
+                .monospacedDigit()
+
+            Button {
+                viewModel.revealURLInFinder(file.url)
+            } label: {
+                Image(systemName: "folder")
+                    .foregroundStyle(palette.secondaryInk)
+            }
+            .buttonStyle(.borderless)
+            .help(viewModel.t("Tampilkan di Finder", "Reveal in Finder"))
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .spatialGlassCard(cornerRadius: 14, isSubCard: true)
     }
 }

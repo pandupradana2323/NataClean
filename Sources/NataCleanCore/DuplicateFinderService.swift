@@ -84,9 +84,14 @@ public struct DuplicateFinderService: Sendable {
     ]
 
     private let trashHandler: (@Sendable (URL) throws -> Void)?
+    private let beforeTargetDeleteReverify: (@Sendable (DuplicateGroup, DuplicateFileEntry) -> Void)?
 
-    public init(trashHandler: (@Sendable (URL) throws -> Void)? = nil) {
+    public init(
+        trashHandler: (@Sendable (URL) throws -> Void)? = nil,
+        beforeTargetDeleteReverify: (@Sendable (DuplicateGroup, DuplicateFileEntry) -> Void)? = nil
+    ) {
         self.trashHandler = trashHandler
+        self.beforeTargetDeleteReverify = beforeTargetDeleteReverify
     }
 
     public func scanDuplicates(
@@ -193,12 +198,22 @@ public struct DuplicateFinderService: Sendable {
         onProgress: @escaping @Sendable (Int, Int, String) -> Void = { _, _, _ in }
     ) async -> CleanResult {
         let customTrashHandler = self.trashHandler
+        let beforeTargetHook = self.beforeTargetDeleteReverify
         return await Task.detached(priority: .userInitiated) {
             let fm = FileManager()
-            var filesToDelete: [DuplicateFileEntry] = []
+            var cleanedCount = 0
+            var freedBytes: Int64 = 0
+            var trashedBytes: Int64 = 0
             var failures: [CleanItemFailure] = []
 
+            let totalPlanned = groups.reduce(0) { acc, group in
+                let count = group.files.filter { selectedIDs.contains($0.id) }.count
+                return acc + max(0, min(count, max(0, group.files.count - 1)))
+            }
+            var processedCount = 0
+
             for group in groups {
+                if Task.isCancelled { break }
                 let selectedInGroup = group.files.filter { selectedIDs.contains($0.id) }
                 guard !selectedInGroup.isEmpty else { continue }
 
@@ -222,7 +237,8 @@ public struct DuplicateFinderService: Sendable {
 
                 guard !targetCandidates.isEmpty else { continue }
 
-                let hasVerifiedKept = keptCandidates.contains {
+                // Initial per-group sanity check before iterating group targets
+                let initialKeptValid = keptCandidates.contains {
                     Self.verifyFileMatches(
                         $0,
                         expectedSize: group.fileSizeBytes,
@@ -230,8 +246,10 @@ public struct DuplicateFinderService: Sendable {
                         fileManager: fm
                     )
                 }
-                guard hasVerifiedKept else {
+                guard initialKeptValid else {
                     for target in targetCandidates {
+                        processedCount += 1
+                        onProgress(processedCount, max(1, totalPlanned), target.name)
                         failures.append(
                             CleanItemFailure(
                                 itemName: target.name,
@@ -243,16 +261,74 @@ public struct DuplicateFinderService: Sendable {
                     continue
                 }
 
-                let allTargetsValid = targetCandidates.allSatisfy {
-                    Self.verifyFileMatches(
-                        $0,
+                // Process per target inside the group, re-verifying just-in-time immediately before deleting
+                for (targetIdx, target) in targetCandidates.enumerated() {
+                    if Task.isCancelled { break }
+                    processedCount += 1
+                    onProgress(processedCount, max(1, totalPlanned), target.name)
+
+                    let validation: Result<Void, SafetyError>
+                    if let customDirectories {
+                        validation = PathSafetyGuard.validateDuplicateDeletion(
+                            url: target.url,
+                            allowedRoots: customDirectories,
+                            roots: roots,
+                            excludedPaths: excludedPaths
+                        )
+                    } else {
+                        validation = PathSafetyGuard.validateDeletion(
+                            itemURL: target.url,
+                            category: .largeFiles,
+                            roots: roots,
+                            excludedPaths: excludedPaths
+                        )
+                    }
+                    if case .failure(let safetyError) = validation {
+                        failures.append(
+                            CleanItemFailure(
+                                itemName: target.name,
+                                path: target.displayPath,
+                                reason: safetyError.localizedDescription
+                            )
+                        )
+                        continue
+                    }
+
+                    beforeTargetHook?(group, target)
+
+                    // Just-in-time re-verification of at least one kept copy right before deleting target
+                    let keptStillValid = keptCandidates.contains {
+                        Self.verifyFileMatches(
+                            $0,
+                            expectedSize: group.fileSizeBytes,
+                            expectedSHA256: group.contentSHA256,
+                            fileManager: fm
+                        )
+                    }
+                    guard keptStillValid else {
+                        for remainingTarget in targetCandidates[targetIdx...] {
+                            if remainingTarget.id != target.id {
+                                processedCount += 1
+                                onProgress(processedCount, max(1, totalPlanned), remainingTarget.name)
+                            }
+                            failures.append(
+                                CleanItemFailure(
+                                    itemName: remainingTarget.name,
+                                    path: remainingTarget.displayPath,
+                                    reason: "Verifikasi ulang duplikat gagal: salinan yang dipertahankan berubah atau dipindahkan. Silakan lakukan scan ulang."
+                                )
+                            )
+                        }
+                        break
+                    }
+
+                    // Just-in-time re-verification of target right before deleting target
+                    guard Self.verifyFileMatches(
+                        target,
                         expectedSize: group.fileSizeBytes,
                         expectedSHA256: group.contentSHA256,
                         fileManager: fm
-                    )
-                }
-                guard allTargetsValid else {
-                    for target in targetCandidates {
+                    ) else {
                         failures.append(
                             CleanItemFailure(
                                 itemName: target.name,
@@ -260,70 +336,31 @@ public struct DuplicateFinderService: Sendable {
                                 reason: "Verifikasi ulang duplikat gagal: isi file target berubah sejak scan terakhir. Silakan lakukan scan ulang."
                             )
                         )
+                        continue
                     }
-                    continue
-                }
 
-                filesToDelete.append(contentsOf: targetCandidates)
-            }
-
-            var cleanedCount = 0
-            var freedBytes: Int64 = 0
-            var trashedBytes: Int64 = 0
-            let total = filesToDelete.count
-
-            for (index, file) in filesToDelete.enumerated() {
-                if Task.isCancelled { break }
-                onProgress(index + 1, total, file.name)
-
-                let validation: Result<Void, SafetyError>
-                if let customDirectories {
-                    validation = PathSafetyGuard.validateDuplicateDeletion(
-                        url: file.url,
-                        allowedRoots: customDirectories,
-                        roots: roots,
-                        excludedPaths: excludedPaths
-                    )
-                } else {
-                    validation = PathSafetyGuard.validateDeletion(
-                        itemURL: file.url,
-                        category: .largeFiles,
-                        roots: roots,
-                        excludedPaths: excludedPaths
-                    )
-                }
-                if case .failure(let safetyError) = validation {
-                    failures.append(
-                        CleanItemFailure(
-                            itemName: file.name,
-                            path: file.displayPath,
-                            reason: safetyError.localizedDescription
-                        )
-                    )
-                    continue
-                }
-
-                do {
-                    if mode == .permanent {
-                        try fm.removeItem(at: file.url)
-                        freedBytes += max(0, file.sizeBytes)
-                    } else {
-                        if let customTrashHandler {
-                            try customTrashHandler(file.url)
+                    do {
+                        if mode == .permanent {
+                            try fm.removeItem(at: target.url)
+                            freedBytes += max(0, target.sizeBytes)
                         } else {
-                            try fm.trashItem(at: file.url, resultingItemURL: nil)
+                            if let customTrashHandler {
+                                try customTrashHandler(target.url)
+                            } else {
+                                try fm.trashItem(at: target.url, resultingItemURL: nil)
+                            }
+                            trashedBytes += max(0, target.sizeBytes)
                         }
-                        trashedBytes += max(0, file.sizeBytes)
-                    }
-                    cleanedCount += 1
-                } catch {
-                    failures.append(
-                        CleanItemFailure(
-                            itemName: file.name,
-                            path: file.displayPath,
-                            reason: error.localizedDescription
+                        cleanedCount += 1
+                    } catch {
+                        failures.append(
+                            CleanItemFailure(
+                                itemName: target.name,
+                                path: target.displayPath,
+                                reason: error.localizedDescription
+                            )
                         )
-                    )
+                    }
                 }
             }
 

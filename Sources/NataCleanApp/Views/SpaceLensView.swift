@@ -4,6 +4,11 @@ import SwiftUI
 
 struct SpaceLensView: View {
     @Bindable var viewModel: AppViewModel
+    @Environment(\.colorScheme) private var colorScheme
+
+    private var palette: SpatialPalette {
+        SpatialPalette(colorScheme: colorScheme)
+    }
 
     private static let treemapPalette: [Color] = [
         Color(red: 0.14, green: 0.54, blue: 0.88),
@@ -25,139 +30,162 @@ struct SpaceLensView: View {
     }
 
     var body: some View {
-        VStack(spacing: 0) {
-            headerBar
-            Divider()
+        VStack(spacing: 12) {
+            headerCard
+                .padding(.horizontal, 20)
+                .padding(.top, 20)
+
             breadcrumbBar
-            Divider()
+                .padding(.horizontal, 20)
 
             if let error = viewModel.spaceLensError {
                 HStack(spacing: 8) {
                     Image(systemName: "exclamationmark.triangle.fill")
-                        .foregroundStyle(.orange)
+                        .foregroundStyle(palette.spatialOrange)
                     Text(error)
                         .font(.caption)
+                        .foregroundStyle(palette.primaryInk)
                     Spacer()
                 }
-                .padding(.horizontal, 20)
+                .padding(.horizontal, 14)
                 .padding(.vertical, 8)
-                .background(Color.orange.opacity(0.1))
+                .background(palette.spatialOrange.opacity(0.14), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .padding(.horizontal, 20)
             }
 
             if viewModel.isScanningSpaceLens {
                 VStack(spacing: 12) {
                     ProgressView()
-                    Text(viewModel.spaceLensStatus.isEmpty ? "Memindai ukuran folder..." : viewModel.spaceLensStatus)
+                    Text(viewModel.spaceLensStatus.isEmpty ? viewModel.t("Memindai ukuran folder...", "Scanning folder sizes...") : viewModel.spaceLensStatus)
                         .font(.subheadline)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(palette.secondaryInk)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if let snapshot, !snapshot.entries.isEmpty {
-                VStack(spacing: 0) {
+                VStack(spacing: 12) {
                     if viewModel.spaceLensShowTreemap {
                         treemapSection(snapshot)
-                        Divider()
+                            .padding(.horizontal, 20)
                     }
 
-                    List(snapshot.entries) { entry in
-                        entryRow(entry, totalFolderBytes: max(1, snapshot.totalBytes))
+                    ScrollView {
+                        LazyVStack(spacing: 8) {
+                            ForEach(snapshot.entries) { entry in
+                                entryRow(entry, totalFolderBytes: max(1, snapshot.totalBytes))
+                            }
+                        }
+                        .padding(.horizontal, 20)
+                        .padding(.bottom, 20)
                     }
-                    .listStyle(.inset)
                 }
             } else {
-                ContentUnavailableView {
-                    Label("Folder Kosong", systemImage: "externaldrive.badge.checkmark")
-                } description: {
-                    Text("Tidak ditemukan file atau subfolder terlihat di lokasi ini.")
-                } actions: {
-                    Button("Scan Folder Ini") {
+                SpatialEmptyState(
+                    title: viewModel.t("Folder Kosong", "Empty Folder"),
+                    systemImage: "externaldrive.badge.checkmark",
+                    description: viewModel.t("Tidak ditemukan file atau subfolder terlihat di lokasi ini.", "No visible files or subfolders found here."),
+                    iconTint: palette.spatialCyan
+                ) {
+                    Button(viewModel.t("Scan Folder Ini", "Scan This Folder")) {
                         viewModel.scanSpaceLens(at: viewModel.spaceLensCurrentURL)
                     }
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(SpatialPillButtonStyle(variant: .prominent, tint: palette.spatialBlue))
                 }
             }
         }
+        .background(Color.clear)
         .onAppear {
             if viewModel.spaceLensSnapshot == nil && !viewModel.isScanningSpaceLens {
                 viewModel.scanSpaceLens(at: viewModel.spaceLensCurrentURL)
             }
         }
         .alert(
-            "Pindahkan ke Trash?",
+            viewModel.t("Pindahkan ke Trash?", "Move to Trash?"),
             isPresented: Binding(
                 get: { viewModel.spaceLensPendingTrashEntry != nil },
                 set: { if !$0 { viewModel.spaceLensPendingTrashEntry = nil } }
             ),
             presenting: viewModel.spaceLensPendingTrashEntry
         ) { entry in
-            Button("Batal", role: .cancel) {
+            Button(viewModel.t("Batal", "Cancel"), role: .cancel) {
                 viewModel.spaceLensPendingTrashEntry = nil
             }
-            Button("Pindahkan ke Trash", role: .destructive) {
+            Button(viewModel.t("Pindahkan ke Trash", "Move to Trash"), role: .destructive) {
                 viewModel.confirmTrashSpaceLensEntry(entry)
             }
         } message: { entry in
-            Text("\"\(entry.name)\" (\(ByteFormatting.string(from: entry.sizeBytes))) akan dipindahkan ke Trash.")
+            Text(viewModel.t(
+                "\"\(entry.name)\" (\(ByteFormatting.string(from: entry.sizeBytes))) akan dipindahkan ke Trash.",
+                "\"\(entry.name)\" (\(ByteFormatting.string(from: entry.sizeBytes))) will be moved to Trash."
+            ))
         }
     }
 
-    private var headerBar: some View {
-        HStack(spacing: 12) {
-            VStack(alignment: .leading, spacing: 4) {
-                Label("Space Lens (Peta Visual Storage)", systemImage: "chart.bar.doc.horizontal")
-                    .font(.title2.weight(.bold))
-                Text("Klik kotak pada peta visual atau folder di daftar untuk menelusuri pemakan storage terbesar.")
+    private var headerCard: some View {
+        SpatialGlassCard(cornerRadius: 22, padding: 16) {
+            HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Label(viewModel.t("Space Lens (Peta Visual Storage)", "Space Lens (Visual Storage Map)"), systemImage: "chart.bar.doc.horizontal")
+                        .font(.title3.weight(.bold))
+                        .foregroundStyle(palette.primaryInk)
+                    Text(viewModel.t(
+                        "Klik kotak pada peta visual atau folder di daftar untuk menelusuri pemakan storage terbesar.",
+                        "Click a treemap tile or folder in the list to drill down into the largest storage consumers."
+                    ))
                     .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-
-            Spacer()
-
-            if let snapshot {
-                VStack(alignment: .trailing, spacing: 2) {
-                    Text(ByteFormatting.string(from: snapshot.totalBytes))
-                        .font(.title3.weight(.semibold))
-                        .monospacedDigit()
-                    Text("\(snapshot.entries.count) item")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                    .foregroundStyle(palette.secondaryInk)
                 }
-            }
 
-            Toggle(isOn: $viewModel.spaceLensShowTreemap) {
-                Label("Peta Visual", systemImage: "square.grid.2x2")
-            }
-            .toggleStyle(.button)
-            .controlSize(.small)
+                Spacer()
 
-            Button {
-                chooseCustomFolder()
-            } label: {
-                Label("Pilih Folder...", systemImage: "folder.badge.plus")
-            }
-            .controlSize(.small)
-            .disabled(viewModel.isScanningSpaceLens)
+                if let snapshot {
+                    VStack(alignment: .trailing, spacing: 2) {
+                        Text(ByteFormatting.string(from: snapshot.totalBytes))
+                            .font(.title3.weight(.bold))
+                            .foregroundStyle(palette.primaryInk)
+                            .monospacedDigit()
+                        Text("\(snapshot.entries.count) item")
+                            .font(.caption)
+                            .foregroundStyle(palette.secondaryInk)
+                    }
+                    .padding(.trailing, 4)
+                }
 
-            Button {
-                viewModel.scanSpaceLens(at: viewModel.spaceLensCurrentURL)
-            } label: {
-                Label("Scan Ulang", systemImage: "arrow.clockwise")
+                Button {
+                    withAnimation(.easeInOut(duration: 0.2)) {
+                        viewModel.spaceLensShowTreemap.toggle()
+                    }
+                } label: {
+                    Label(viewModel.t("Peta Visual", "Visual Map"), systemImage: "square.grid.2x2")
+                }
+                .buttonStyle(SpatialPillButtonStyle(variant: viewModel.spaceLensShowTreemap ? .solidWhite : .frosted))
+
+                Button {
+                    chooseCustomFolder()
+                } label: {
+                    Label(viewModel.t("Folder...", "Folder..."), systemImage: "folder.badge.plus")
+                }
+                .buttonStyle(SpatialPillButtonStyle(variant: .frosted))
+                .disabled(viewModel.isScanningSpaceLens)
+
+                Button {
+                    viewModel.scanSpaceLens(at: viewModel.spaceLensCurrentURL)
+                } label: {
+                    Label(viewModel.t("Scan Ulang", "Rescan"), systemImage: "arrow.clockwise")
+                }
+                .buttonStyle(SpatialPillButtonStyle(variant: .prominent, tint: palette.spatialBlue))
+                .disabled(viewModel.isScanningSpaceLens)
             }
-            .controlSize(.small)
-            .disabled(viewModel.isScanningSpaceLens)
         }
-        .padding(.horizontal, 20)
-        .padding(.vertical, 14)
     }
 
     private var breadcrumbBar: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: 10) {
             Button {
                 viewModel.spaceLensGoUp()
             } label: {
-                Label("Naik", systemImage: "chevron.left")
+                Label(viewModel.t("Naik", "Up"), systemImage: "chevron.left")
             }
-            .controlSize(.small)
+            .buttonStyle(SpatialPillButtonStyle(variant: .frosted))
             .disabled(viewModel.spaceLensBreadcrumbs().count <= 1 || viewModel.isScanningSpaceLens)
 
             ScrollView(.horizontal, showsIndicators: false) {
@@ -167,13 +195,14 @@ struct SpaceLensView: View {
                         if index > 0 {
                             Image(systemName: "chevron.right")
                                 .font(.caption2)
-                                .foregroundStyle(.tertiary)
+                                .foregroundStyle(palette.tertiaryInk)
                         }
                         Button(index == 0 && url == FileManager.default.homeDirectoryForCurrentUser ? "Home (~)" : (url.path == "/" ? "/" : url.lastPathComponent)) {
                             viewModel.scanSpaceLens(at: url)
                         }
                         .buttonStyle(.borderless)
-                        .font(.caption.weight(index == crumbs.count - 1 ? .semibold : .regular))
+                        .font(.caption.weight(index == crumbs.count - 1 ? .bold : .regular))
+                        .foregroundStyle(index == crumbs.count - 1 ? palette.primaryInk : palette.secondaryInk)
                     }
                 }
             }
@@ -187,38 +216,42 @@ struct SpaceLensView: View {
                 quickJumpButton("Library", url: FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library"))
             }
         }
-        .padding(.horizontal, 20)
+        .padding(.horizontal, 12)
         .padding(.vertical, 8)
-        .background(Color(nsColor: .controlBackgroundColor).opacity(0.6))
+        .spatialGlassCard(cornerRadius: 16, isSubCard: true)
     }
 
     private func quickJumpButton(_ title: String, url: URL) -> some View {
         Button(title) {
             viewModel.scanSpaceLens(at: url)
         }
-        .buttonStyle(.bordered)
-        .controlSize(.mini)
+        .buttonStyle(.plain)
+        .font(.caption2.weight(.semibold))
+        .foregroundStyle(palette.primaryInk)
+        .padding(.horizontal, 9)
+        .padding(.vertical, 4)
+        .background(palette.innerCardFill, in: Capsule())
+        .overlay(Capsule().strokeBorder(palette.hairline, lineWidth: 0.7))
         .disabled(viewModel.isScanningSpaceLens)
     }
 
     private func treemapSection(_ snapshot: SpaceLensDirectorySnapshot) -> some View {
-        GeometryReader { proxy in
-            let w = Double(max(10, proxy.size.width))
-            let h = Double(max(10, proxy.size.height))
-            let tiles = SpaceLensTreemapLayout.computeTiles(entries: snapshot.entries, width: w, height: h)
+        SpatialGlassCard(cornerRadius: 20, padding: 10) {
+            GeometryReader { proxy in
+                let w = Double(max(10, proxy.size.width))
+                let h = Double(max(10, proxy.size.height))
+                let tiles = SpaceLensTreemapLayout.computeTiles(entries: snapshot.entries, width: w, height: h)
 
-            ZStack(alignment: .topLeading) {
-                ForEach(tiles) { tile in
-                    treemapTileView(tile)
-                        .frame(width: max(2, tile.width - 3), height: max(2, tile.height - 3))
-                        .offset(x: tile.x + 1.5, y: tile.y + 1.5)
+                ZStack(alignment: .topLeading) {
+                    ForEach(tiles) { tile in
+                        treemapTileView(tile)
+                            .frame(width: max(2, tile.width - 3), height: max(2, tile.height - 3))
+                            .offset(x: tile.x + 1.5, y: tile.y + 1.5)
+                    }
                 }
             }
+            .frame(height: 200)
         }
-        .frame(height: 210)
-        .padding(.horizontal, 16)
-        .padding(.vertical, 12)
-        .background(Color(nsColor: .controlBackgroundColor).opacity(0.45))
     }
 
     private func treemapTileView(_ tile: SpaceLensTreemapTile) -> some View {
@@ -227,17 +260,17 @@ struct SpaceLensView: View {
         let showCompactLabel = !showFullLabels && tile.width >= 48 && tile.height >= 24
 
         return ZStack(alignment: .topLeading) {
-            RoundedRectangle(cornerRadius: 7, style: .continuous)
+            RoundedRectangle(cornerRadius: 9, style: .continuous)
                 .fill(
                     LinearGradient(
-                        colors: [baseColor.opacity(0.92), baseColor.opacity(0.74)],
+                        colors: [baseColor.opacity(0.92), baseColor.opacity(0.76)],
                         startPoint: .topLeading,
                         endPoint: .bottomTrailing
                     )
                 )
                 .overlay(
-                    RoundedRectangle(cornerRadius: 7, style: .continuous)
-                        .stroke(Color.white.opacity(0.22), lineWidth: 1)
+                    RoundedRectangle(cornerRadius: 9, style: .continuous)
+                        .stroke(Color.white.opacity(0.28), lineWidth: 1)
                 )
 
             if showFullLabels {
@@ -276,16 +309,16 @@ struct SpaceLensView: View {
         }
         .contextMenu {
             if tile.entry.isDirectory {
-                Button("Buka Folder Ini") {
+                Button(viewModel.t("Buka Folder Ini", "Open Folder")) {
                     viewModel.scanSpaceLens(at: tile.entry.url)
                 }
             }
-            Button("Tampilkan di Finder") {
+            Button(viewModel.t("Tampilkan di Finder", "Reveal in Finder")) {
                 viewModel.revealURLInFinder(tile.entry.url)
             }
             if tile.entry.canDeleteSafely {
                 Divider()
-                Button("Pindahkan ke Trash", role: .destructive) {
+                Button(viewModel.t("Pindahkan ke Trash", "Move to Trash"), role: .destructive) {
                     viewModel.spaceLensPendingTrashEntry = tile.entry
                 }
             }
@@ -306,23 +339,24 @@ struct SpaceLensView: View {
                 HStack(spacing: 6) {
                     Text(entry.name)
                         .font(.body.weight(.medium))
+                        .foregroundStyle(palette.primaryInk)
                         .lineLimit(1)
                     if !entry.canDeleteSafely {
-                        Text("Dilindungi")
+                        Text(viewModel.t("Dilindungi", "Protected"))
                             .font(.caption2)
                             .padding(.horizontal, 6)
                             .padding(.vertical, 1)
-                            .background(Color.secondary.opacity(0.14), in: Capsule())
-                            .foregroundStyle(.secondary)
+                            .background(palette.subtleWellFill, in: Capsule())
+                            .foregroundStyle(palette.secondaryInk)
                     }
                 }
 
                 GeometryReader { proxy in
                     ZStack(alignment: .leading) {
-                        RoundedRectangle(cornerRadius: 3)
-                            .fill(Color.secondary.opacity(0.14))
-                        RoundedRectangle(cornerRadius: 3)
-                            .fill(entry.isDirectory ? Color.accentColor : Color.teal)
+                        Capsule()
+                            .fill(palette.subtleWellFill)
+                        Capsule()
+                            .fill(entry.isDirectory ? palette.spatialBlue : palette.spatialCyan)
                             .frame(width: max(4, proxy.size.width * fractionOfMax))
                     }
                 }
@@ -333,11 +367,12 @@ struct SpaceLensView: View {
 
             VStack(alignment: .trailing, spacing: 2) {
                 Text(ByteFormatting.string(from: entry.sizeBytes))
-                    .font(.body.weight(.semibold))
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(palette.primaryInk)
                     .monospacedDigit()
                 Text(String(format: "%.1f%%", percentOfTotal))
                     .font(.caption2)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(palette.secondaryInk)
                     .monospacedDigit()
             }
             .frame(width: 90, alignment: .trailing)
@@ -347,18 +382,20 @@ struct SpaceLensView: View {
                     viewModel.revealURLInFinder(entry.url)
                 } label: {
                     Image(systemName: "folder")
+                        .foregroundStyle(palette.secondaryInk)
                 }
                 .buttonStyle(.borderless)
-                .help("Tampilkan di Finder")
+                .help(viewModel.t("Tampilkan di Finder", "Reveal in Finder"))
 
                 if entry.canDeleteSafely {
                     Button(role: .destructive) {
                         viewModel.spaceLensPendingTrashEntry = entry
                     } label: {
                         Image(systemName: "trash")
+                            .foregroundStyle(palette.spatialRed)
                     }
                     .buttonStyle(.borderless)
-                    .help("Pindahkan ke Trash")
+                    .help(viewModel.t("Pindahkan ke Trash", "Move to Trash"))
                 }
 
                 if entry.isDirectory {
@@ -366,14 +403,17 @@ struct SpaceLensView: View {
                         viewModel.scanSpaceLens(at: entry.url)
                     } label: {
                         Image(systemName: "chevron.right.circle")
+                            .foregroundStyle(palette.spatialBlue)
                     }
                     .buttonStyle(.borderless)
-                    .help("Buka folder")
+                    .help(viewModel.t("Buka folder", "Open folder"))
                 }
             }
-            .frame(width: 76, alignment: .trailing)
+            .frame(width: 78, alignment: .trailing)
         }
-        .padding(.vertical, 4)
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
+        .spatialGlassCard(cornerRadius: 16, isSubCard: true)
         .contentShape(Rectangle())
         .onTapGesture(count: 2) {
             if entry.isDirectory {
@@ -387,8 +427,8 @@ struct SpaceLensView: View {
         panel.canChooseFiles = false
         panel.canChooseDirectories = true
         panel.allowsMultipleSelection = false
-        panel.prompt = "Pilih"
-        panel.message = "Pilih folder yang ingin dianalisis di Space Lens."
+        panel.prompt = viewModel.t("Pilih", "Select")
+        panel.message = viewModel.t("Pilih folder yang ingin dianalisis di Space Lens.", "Choose a folder to analyze in Space Lens.")
         if panel.runModal() == .OK, let url = panel.url {
             viewModel.scanSpaceLens(at: url)
         }

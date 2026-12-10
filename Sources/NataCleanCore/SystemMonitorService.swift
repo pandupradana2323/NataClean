@@ -9,11 +9,11 @@ public enum MacHealthStatus: String, Sendable {
     public var title: String {
         switch self {
         case .good:
-            return "Baik"
+            return L10n.tr("Baik", "Good")
         case .attention:
-            return "Perlu Perhatian"
+            return L10n.tr("Perlu Perhatian", "Needs Attention")
         case .critical:
-            return "Kritis"
+            return L10n.tr("Kritis", "Critical")
         }
     }
 }
@@ -27,13 +27,13 @@ public enum ThermalLevel: String, Sendable {
     public var title: String {
         switch self {
         case .nominal:
-            return "Normal"
+            return L10n.tr("Normal", "Nominal")
         case .fair:
-            return "Hangat"
+            return L10n.tr("Hangat", "Warm")
         case .serious:
-            return "Panas"
+            return L10n.tr("Panas", "Hot")
         case .critical:
-            return "Kritis"
+            return L10n.tr("Kritis", "Critical")
         }
     }
 }
@@ -81,15 +81,17 @@ public struct BatteryMetrics: Sendable {
         self.statusText = statusText
     }
 
-    public static let notPresent = BatteryMetrics(
-        isPresent: false,
-        percent: 0,
-        isCharging: false,
-        isPluggedIn: false,
-        healthPercent: nil,
-        cycleCount: nil,
-        statusText: "Tidak Ada Baterai"
-    )
+    public static var notPresent: BatteryMetrics {
+        BatteryMetrics(
+            isPresent: false,
+            percent: 0,
+            isCharging: false,
+            isPluggedIn: false,
+            healthPercent: nil,
+            cycleCount: nil,
+            statusText: L10n.tr("Tidak Ada Baterai", "No Battery")
+        )
+    }
 }
 
 public struct CPUMetrics: Sendable {

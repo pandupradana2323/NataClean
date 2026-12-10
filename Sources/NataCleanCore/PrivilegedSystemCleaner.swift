@@ -163,6 +163,24 @@ public enum PrivilegedSystemCleaner {
         }.value
     }
 
+    public static func buildMaintenanceShellCommand(for action: MaintenanceAction) -> String? {
+        switch action {
+        case .rebuildSpotlightIndex:
+            return "/usr/bin/mdutil -E /"
+        case .rebuildLaunchServices, .flushFontCache:
+            return nil
+        }
+    }
+
+    public static func runMaintenanceAction(_ action: MaintenanceAction) async -> Result<String, Error> {
+        await Task.detached(priority: .userInitiated) {
+            guard let command = buildMaintenanceShellCommand(for: action) else {
+                return .success("")
+            }
+            return runAdminShellScript(command)
+        }.value
+    }
+
     public static func setSystemLaunchAgentEnabled(
         label: String,
         plistURL: URL,
@@ -204,13 +222,161 @@ public enum PrivilegedSystemCleaner {
         }.value
     }
 
-    public static func removeValidatedPaths(_ urls: [URL]) async -> Result<Void, Error> {
+    public struct AppBundleBatch: Sendable {
+        public let command: String?
+        public let validURLs: [URL]
+        public let failures: [CleanItemFailure]
+    }
+
+    public static func buildRemoveAppBundlesShellCommand(
+        urls: [URL],
+        roots: ScanRoots,
+        excludedPaths: Set<String>
+    ) -> AppBundleBatch {
+        var commands: [String] = []
+        var validURLs: [URL] = []
+        var failures: [CleanItemFailure] = []
+
+        for url in urls {
+            let validation = PathSafetyGuard.validateAppUninstallFile(
+                url: url,
+                kind: .appBundle,
+                roots: roots,
+                excludedPaths: excludedPaths
+            )
+            if case .failure(let safetyError) = validation {
+                failures.append(
+                    CleanItemFailure(
+                        itemName: url.lastPathComponent,
+                        path: roots.displayPath(for: url),
+                        reason: safetyError.localizedDescription
+                    )
+                )
+                continue
+            }
+            let canonical = PathSafetyGuard.canonicalParentAndLeaf(url)
+            commands.append("/bin/rm -rf -- \(shellEscape(canonical))")
+            validURLs.append(url)
+        }
+
+        let combined = commands.isEmpty ? nil : commands.joined(separator: "; ")
+        return AppBundleBatch(command: combined, validURLs: validURLs, failures: failures)
+    }
+
+    public static func buildTrashAppBundlesShellCommand(
+        urls: [URL],
+        roots: ScanRoots,
+        excludedPaths: Set<String>
+    ) -> AppBundleBatch {
+        var commands: [String] = []
+        var validURLs: [URL] = []
+        var failures: [CleanItemFailure] = []
+
+        let trashCanonical = PathSafetyGuard.canonicalPath(roots.trash)
+        guard !trashCanonical.isEmpty, trashCanonical != "/" else {
+            let err = SafetyError.outsideAllowedRoot.localizedDescription
+            for url in urls {
+                failures.append(
+                    CleanItemFailure(
+                        itemName: url.lastPathComponent,
+                        path: roots.displayPath(for: url),
+                        reason: err
+                    )
+                )
+            }
+            return AppBundleBatch(command: nil, validURLs: [], failures: failures)
+        }
+
+        let escapedTrash = shellEscape(trashCanonical)
+        var needsMkdir = true
+
+        for url in urls {
+            let validation = PathSafetyGuard.validateAppUninstallFile(
+                url: url,
+                kind: .appBundle,
+                roots: roots,
+                excludedPaths: excludedPaths
+            )
+            if case .failure(let safetyError) = validation {
+                failures.append(
+                    CleanItemFailure(
+                        itemName: url.lastPathComponent,
+                        path: roots.displayPath(for: url),
+                        reason: safetyError.localizedDescription
+                    )
+                )
+                continue
+            }
+
+            let srcCanonical = PathSafetyGuard.canonicalParentAndLeaf(url)
+            let baseName = url.deletingPathExtension().lastPathComponent
+            let ext = url.pathExtension
+            let escapedSrc = shellEscape(srcCanonical)
+            let escapedFullName = shellEscape(url.lastPathComponent)
+            let escapedStem = shellEscape(baseName)
+            let escapedExt = shellEscape(ext)
+
+            var steps: [String] = []
+            if needsMkdir {
+                steps.append("/bin/mkdir -p -- \(escapedTrash)")
+                needsMkdir = false
+            }
+            // Collision-safe move to Trash without deleting or overwriting existing items
+            let moveSnippet = """
+            SRC=\(escapedSrc); DEST_DIR=\(escapedTrash); DEST="$DEST_DIR/"\(escapedFullName); \
+            if [ -e "$DEST" ]; then DEST="$DEST_DIR/"\(escapedStem)"-$(/bin/date +%s)-$$."\(escapedExt); fi; \
+            /bin/mv -- "$SRC" "$DEST"
+            """
+            steps.append(moveSnippet)
+            commands.append(steps.joined(separator: " && "))
+            validURLs.append(url)
+        }
+
+        let combined = commands.isEmpty ? nil : commands.joined(separator: " && ")
+        return AppBundleBatch(command: combined, validURLs: validURLs, failures: failures)
+    }
+
+    public static func removeValidatedAppBundles(
+        _ urls: [URL],
+        roots: ScanRoots = .live,
+        excludedPaths: Set<String> = []
+    ) async -> Result<Void, Error> {
         await Task.detached(priority: .userInitiated) {
             guard !urls.isEmpty else { return .success(()) }
-            let commands = urls.map { url in
-                "/bin/rm -rf -- \(shellEscape(PathSafetyGuard.canonicalParentAndLeaf(url)))"
+            let batch = buildRemoveAppBundlesShellCommand(urls: urls, roots: roots, excludedPaths: excludedPaths)
+            if let firstFailure = batch.failures.first {
+                return .failure(
+                    NSError(
+                        domain: "PrivilegedSystemCleaner",
+                        code: 1,
+                        userInfo: [NSLocalizedDescriptionKey: firstFailure.reason]
+                    )
+                )
             }
-            return runAdminShellScript(commands.joined(separator: "; ")).map { _ in () }
+            guard let command = batch.command else { return .success(()) }
+            return runAdminShellScript(command).map { _ in () }
+        }.value
+    }
+
+    public static func trashValidatedAppBundles(
+        _ urls: [URL],
+        roots: ScanRoots = .live,
+        excludedPaths: Set<String> = []
+    ) async -> Result<Void, Error> {
+        await Task.detached(priority: .userInitiated) {
+            guard !urls.isEmpty else { return .success(()) }
+            let batch = buildTrashAppBundlesShellCommand(urls: urls, roots: roots, excludedPaths: excludedPaths)
+            if let firstFailure = batch.failures.first {
+                return .failure(
+                    NSError(
+                        domain: "PrivilegedSystemCleaner",
+                        code: 1,
+                        userInfo: [NSLocalizedDescriptionKey: firstFailure.reason]
+                    )
+                )
+            }
+            guard let command = batch.command else { return .success(()) }
+            return runAdminShellScript(command).map { _ in () }
         }.value
     }
 
@@ -242,7 +408,7 @@ public enum PrivilegedSystemCleaner {
                 NSError(
                     domain: "PrivilegedSystemCleaner",
                     code: -128,
-                    userInfo: [NSLocalizedDescriptionKey: "Dibatalkan oleh pengguna."]
+                    userInfo: [NSLocalizedDescriptionKey: L10n.tr("Dibatalkan oleh pengguna.", "Cancelled by user.")]
                 )
             )
         }
@@ -252,7 +418,7 @@ public enum PrivilegedSystemCleaner {
             NSError(
                 domain: "PrivilegedSystemCleaner",
                 code: Int(res.exitCode),
-                userInfo: [NSLocalizedDescriptionKey: msg.isEmpty ? "Gagal menjalankan perintah administrator." : msg]
+                userInfo: [NSLocalizedDescriptionKey: msg.isEmpty ? L10n.tr("Gagal menjalankan perintah administrator.", "Failed to run administrator command.") : msg]
             )
         )
     }

@@ -18,31 +18,70 @@ public enum SafetyError: Error, LocalizedError, Equatable, Sendable {
     public var errorDescription: String? {
         switch self {
         case .symlinkRejected:
-            return "Symlink tidak diizinkan untuk dihapus demi keamanan."
+            return L10n.tr(
+                "Symlink tidak diizinkan untuk dihapus demi keamanan.",
+                "Symlinks are not allowed to be deleted for safety."
+            )
         case .outsideAllowedRoot:
-            return "Lokasi file berada di luar direktori yang diizinkan."
+            return L10n.tr(
+                "Lokasi file berada di luar direktori yang diizinkan.",
+                "File location is outside the allowed directories."
+            )
         case .rootDirectoryProtected:
-            return "Direktori induk kategori tidak boleh dihapus."
+            return L10n.tr(
+                "Direktori induk kategori tidak boleh dihapus.",
+                "Category root directory cannot be deleted."
+            )
         case .systemOrUserFolderProtected:
-            return "Folder sistem atau folder pribadi pengguna dilindungi."
+            return L10n.tr(
+                "Folder sistem atau folder pribadi pengguna dilindungi.",
+                "System or personal user folders are protected."
+            )
         case .protectedCacheEntry:
-            return "Cache sistem Apple/iCloud atau NataClean dilindungi."
+            return L10n.tr(
+                "Cache sistem Apple/iCloud atau NataClean dilindungi.",
+                "Apple/iCloud or NataClean system caches are protected."
+            )
         case .invalidInstallerFile:
-            return "File bukan installer yang diizinkan."
+            return L10n.tr(
+                "File bukan installer yang diizinkan.",
+                "File is not an allowed installer."
+            )
         case .excludedByUser:
-            return "Item berada dalam daftar pengecualian pengguna."
+            return L10n.tr(
+                "Item berada dalam daftar pengecualian pengguna.",
+                "Item is in the user exclusion list."
+            )
         case .sensitiveBrowserDataProtected:
-            return "Data profil browser (Cookie, Login, Bookmark, History) dilindungi."
+            return L10n.tr(
+                "Data profil browser (Cookie, Login, Bookmark, History) dilindungi.",
+                "Browser profile data (Cookies, Login, Bookmarks, History) is protected."
+            )
         case .protectedApplicationOrSystemEntry:
-            return "Entri aplikasi atau sistem penting dilindungi."
+            return L10n.tr(
+                "Entri aplikasi atau sistem penting dilindungi.",
+                "Important application or system entries are protected."
+            )
         case .directoryNotAllowedForLargeFile:
-            return "Folder atau bundle aplikasi tidak boleh dihapus melalui kategori File Besar."
+            return L10n.tr(
+                "Folder atau bundle aplikasi tidak boleh dihapus melalui kategori File Besar.",
+                "Folders or app bundles cannot be deleted through the Large Files category."
+            )
         case .invalidSnapshotIdentifier:
-            return "Identifier snapshot Time Machine tidak valid."
+            return L10n.tr(
+                "Identifier snapshot Time Machine tidak valid.",
+                "Invalid Time Machine snapshot identifier."
+            )
         case .protectedAppBundle:
-            return "Aplikasi sistem Apple atau NataClean sendiri dilindungi."
+            return L10n.tr(
+                "Aplikasi sistem Apple atau NataClean sendiri dilindungi.",
+                "Apple system apps and NataClean itself are protected."
+            )
         case .containsExcludedItem:
-            return "Folder ini berisi file atau subfolder dalam daftar pengecualian sehingga dilewati demi keamanan."
+            return L10n.tr(
+                "Folder ini berisi file atau subfolder dalam daftar pengecualian sehingga dilewati demi keamanan.",
+                "This folder contains a file or subfolder in the exclusion list, so it was skipped for safety."
+            )
         }
     }
 }
@@ -58,6 +97,17 @@ public enum RelatedFileKind: String, CaseIterable, Codable, Sendable {
     case logs = "Logs"
     case webKit = "WebKit"
     case launchAgents = "LaunchAgent"
+
+    public var title: String {
+        switch self {
+        case .appBundle:
+            return L10n.tr("Aplikasi", "Application")
+        case .caches:
+            return L10n.tr("Cache", "Caches")
+        default:
+            return rawValue
+        }
+    }
 }
 
 public enum PathSafetyGuard {
@@ -91,7 +141,8 @@ public enum PathSafetyGuard {
         "uv",
         "pnpm",
         "yarn",
-        "go-build"
+        "go-build",
+        "ms-playwright"
     ]
 
     public static let protectedLeftoverExactNames: Set<String> = [
@@ -375,7 +426,8 @@ public enum PathSafetyGuard {
         [
             ("Xcode DerivedData", roots.library.appendingPathComponent("Developer/Xcode/DerivedData", isDirectory: true)),
             ("Xcode iOS DeviceSupport", roots.library.appendingPathComponent("Developer/Xcode/iOS DeviceSupport", isDirectory: true)),
-            ("CoreSimulator Caches", roots.library.appendingPathComponent("Developer/CoreSimulator/Caches", isDirectory: true))
+            ("CoreSimulator Caches", roots.library.appendingPathComponent("Developer/CoreSimulator/Caches", isDirectory: true)),
+            ("HuggingFace Models", roots.homeDirectory.appendingPathComponent(".cache/huggingface/hub", isDirectory: true))
         ]
     }
 
@@ -391,7 +443,12 @@ public enum PathSafetyGuard {
             ("CocoaPods Cache", roots.appCaches.appendingPathComponent("CocoaPods", isDirectory: true)),
             ("SwiftPM Cache", roots.appCaches.appendingPathComponent("org.swift.swiftpm", isDirectory: true)),
             ("Gradle Caches", roots.homeDirectory.appendingPathComponent(".gradle/caches", isDirectory: true)),
-            ("Go Build Cache", roots.appCaches.appendingPathComponent("go-build", isDirectory: true))
+            ("Go Build Cache", roots.appCaches.appendingPathComponent("go-build", isDirectory: true)),
+            ("PyTorch Cache", roots.homeDirectory.appendingPathComponent(".cache/torch", isDirectory: true)),
+            ("Whisper Cache", roots.homeDirectory.appendingPathComponent(".cache/whisper", isDirectory: true)),
+            ("Playwright Browsers", roots.appCaches.appendingPathComponent("ms-playwright", isDirectory: true)),
+            ("Puppeteer Cache", roots.homeDirectory.appendingPathComponent(".cache/puppeteer", isDirectory: true)),
+            ("Cargo Registry Cache", roots.homeDirectory.appendingPathComponent(".cargo/registry/cache", isDirectory: true))
         ]
     }
 
@@ -553,10 +610,17 @@ public enum PathSafetyGuard {
     public static func validateAppUninstallFile(
         url: URL,
         kind: RelatedFileKind,
-        roots: ScanRoots
+        roots: ScanRoots,
+        excludedPaths: Set<String> = []
     ) -> Result<Void, SafetyError> {
         if isSymbolicLink(url) {
             return .failure(.symlinkRejected)
+        }
+        if isExcluded(url: url, excludedPaths: excludedPaths) {
+            return .failure(.excludedByUser)
+        }
+        if containsExcludedDescendant(url: url, excludedPaths: excludedPaths) {
+            return .failure(.containsExcludedItem)
         }
 
         let itemCanonical = canonicalParentAndLeaf(url)
@@ -654,5 +718,87 @@ public enum PathSafetyGuard {
         }
 
         return .success(())
+    }
+
+    public static func validateDevArtifactDeletion(
+        url: URL,
+        kind: DevArtifactKind,
+        allowedProjectRoots: [URL],
+        roots: ScanRoots,
+        excludedPaths: Set<String>
+    ) -> Result<Void, SafetyError> {
+        if isSymbolicLink(url) {
+            return .failure(.symlinkRejected)
+        }
+        if isExcluded(url: url, excludedPaths: excludedPaths) {
+            return .failure(.excludedByUser)
+        }
+        if containsExcludedDescendant(url: url, excludedPaths: excludedPaths) {
+            return .failure(.containsExcludedItem)
+        }
+
+        let itemCanonical = canonicalParentAndLeaf(url)
+        let homeCanonical = canonicalPath(roots.homeDirectory)
+
+        let forbiddenPaths: Set<String> = [
+            "/",
+            "/System",
+            "/Library",
+            "/Applications",
+            "/Users",
+            homeCanonical,
+            homeCanonical + "/Desktop",
+            homeCanonical + "/Documents",
+            homeCanonical + "/Pictures",
+            homeCanonical + "/Movies",
+            homeCanonical + "/Music",
+            homeCanonical + "/Library"
+        ]
+        if forbiddenPaths.contains(itemCanonical) {
+            return .failure(.systemOrUserFolderProtected)
+        }
+        if itemCanonical.hasPrefix("/System/") || itemCanonical.hasPrefix("/Library/") || itemCanonical.hasPrefix("/Applications/") {
+            return .failure(.systemOrUserFolderProtected)
+        }
+
+        let fm = FileManager.default
+        var isDir: ObjCBool = false
+        guard fm.fileExists(atPath: url.path, isDirectory: &isDir), isDir.boolValue else {
+            return .failure(.outsideAllowedRoot)
+        }
+
+        switch kind {
+        case .projectArtifact(let artifactKind):
+            guard artifactKind.directoryNames.contains(url.lastPathComponent) else {
+                return .failure(.outsideAllowedRoot)
+            }
+            let allowedCanonicals = allowedProjectRoots.map { canonicalPath($0) }
+            if allowedCanonicals.contains(itemCanonical) {
+                return .failure(.rootDirectoryProtected)
+            }
+            guard allowedCanonicals.contains(where: { itemCanonical.hasPrefix($0 + "/") }) else {
+                return .failure(.outsideAllowedRoot)
+            }
+            let parentURL = url.deletingLastPathComponent()
+            let hasMarker = artifactKind.siblingMarkers.contains { marker in
+                fm.fileExists(atPath: parentURL.appendingPathComponent(marker).path)
+            }
+            guard hasMarker else {
+                return .failure(.outsideAllowedRoot)
+            }
+            return .success(())
+
+        case .iosBackup:
+            let backupRoot = roots.applicationSupport.appendingPathComponent("MobileSync/Backup", isDirectory: true)
+            let backupRootCanonical = canonicalPath(backupRoot)
+            if itemCanonical == backupRootCanonical {
+                return .failure(.rootDirectoryProtected)
+            }
+            let parentCanonical = canonicalPath(url.deletingLastPathComponent())
+            guard parentCanonical == backupRootCanonical else {
+                return .failure(.outsideAllowedRoot)
+            }
+            return .success(())
+        }
     }
 }

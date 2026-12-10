@@ -203,28 +203,28 @@ public enum SystemBoostService {
         onProgress: @escaping @Sendable (String) -> Void = { _ in }
     ) async -> SystemBoostResult {
         let start = Date()
-        onProgress("Membaca kondisi memori & sistem...")
+        onProgress(L10n.tr("Membaca kondisi memori & sistem...", "Reading memory & system state..."))
         let before = await sampler.sample(forceSlowRefresh: false)
 
         var steps: [SystemBoostStepResult] = []
         var wasCancelled = false
 
         if options.clearQuickLookCache {
-            onProgress("Membersihkan cache pratinjau QuickLook...")
+            onProgress(L10n.tr("Membersihkan cache pratinjau QuickLook...", "Clearing QuickLook preview cache..."))
             let outcome = await runNonAdminCommand(executable: "/usr/bin/qlmanage", arguments: ["-r", "cache"])
             switch outcome {
             case .success:
                 steps.append(
                     SystemBoostStepResult(
-                        title: "Cache QuickLook",
+                        title: L10n.tr("Cache QuickLook", "QuickLook Cache"),
                         succeeded: true,
-                        detail: "Cache pratinjau Finder disegarkan."
+                        detail: L10n.tr("Cache pratinjau Finder disegarkan.", "Finder preview cache refreshed.")
                     )
                 )
             case .failure(let error):
                 steps.append(
                     SystemBoostStepResult(
-                        title: "Cache QuickLook",
+                        title: L10n.tr("Cache QuickLook", "QuickLook Cache"),
                         succeeded: false,
                         detail: error.localizedDescription
                     )
@@ -233,21 +233,21 @@ public enum SystemBoostService {
         }
 
         if options.restartFinder {
-            onProgress("Menyegarkan Finder...")
+            onProgress(L10n.tr("Menyegarkan Finder...", "Refreshing Finder..."))
             let outcome = await runNonAdminCommand(executable: "/usr/bin/killall", arguments: ["Finder"])
             switch outcome {
             case .success:
                 steps.append(
                     SystemBoostStepResult(
-                        title: "Segarkan Finder",
+                        title: L10n.tr("Segarkan Finder", "Refresh Finder"),
                         succeeded: true,
-                        detail: "Finder dimulai ulang."
+                        detail: L10n.tr("Finder dimulai ulang.", "Finder restarted.")
                     )
                 )
             case .failure(let error):
                 steps.append(
                     SystemBoostStepResult(
-                        title: "Segarkan Finder",
+                        title: L10n.tr("Segarkan Finder", "Refresh Finder"),
                         succeeded: false,
                         detail: error.localizedDescription
                     )
@@ -257,7 +257,10 @@ public enum SystemBoostService {
 
         let needsAdmin = options.purgeMemory || options.flushDNSCache || options.thinSnapshots
         if needsAdmin {
-            onProgress("Menunggu otorisasi Administrator untuk menyegarkan RAM & DNS...")
+            onProgress(L10n.tr(
+                "Menunggu otorisasi Administrator untuk menyegarkan RAM & DNS...",
+                "Waiting for Administrator authorization to refresh RAM & DNS..."
+            ))
             let adminOutcome = await PrivilegedSystemCleaner.runSystemBoost(
                 purgeMemory: options.purgeMemory,
                 flushDNSCache: options.flushDNSCache,
@@ -268,27 +271,27 @@ public enum SystemBoostService {
                 if options.purgeMemory {
                     steps.append(
                         SystemBoostStepResult(
-                            title: "Bebaskan RAM Cache",
+                            title: L10n.tr("Bebaskan RAM Cache", "Free RAM Cache"),
                             succeeded: true,
-                            detail: "Memori tidak aktif & disk cache dibersihkan."
+                            detail: L10n.tr("Memori tidak aktif & disk cache dibersihkan.", "Inactive memory & disk cache cleared.")
                         )
                     )
                 }
                 if options.flushDNSCache {
                     steps.append(
                         SystemBoostStepResult(
-                            title: "Segarkan DNS Cache",
+                            title: L10n.tr("Segarkan DNS Cache", "Flush DNS Cache"),
                             succeeded: true,
-                            detail: "Cache DNS & mDNSResponder disegarkan."
+                            detail: L10n.tr("Cache DNS & mDNSResponder disegarkan.", "DNS cache & mDNSResponder flushed.")
                         )
                     )
                 }
                 if options.thinSnapshots {
                     steps.append(
                         SystemBoostStepResult(
-                            title: "Tipiskan Snapshot Lokal",
+                            title: L10n.tr("Tipiskan Snapshot Lokal", "Thin Local Snapshots"),
                             succeeded: true,
-                            detail: "Snapshot lokal Time Machine dirampingkan."
+                            detail: L10n.tr("Snapshot lokal Time Machine dirampingkan.", "Time Machine local snapshots thinned.")
                         )
                     )
                 }
@@ -299,18 +302,18 @@ public enum SystemBoostService {
                 }
                 let reason = error.localizedDescription
                 if options.purgeMemory {
-                    steps.append(SystemBoostStepResult(title: "Bebaskan RAM Cache", succeeded: false, detail: reason))
+                    steps.append(SystemBoostStepResult(title: L10n.tr("Bebaskan RAM Cache", "Free RAM Cache"), succeeded: false, detail: reason))
                 }
                 if options.flushDNSCache {
-                    steps.append(SystemBoostStepResult(title: "Segarkan DNS Cache", succeeded: false, detail: reason))
+                    steps.append(SystemBoostStepResult(title: L10n.tr("Segarkan DNS Cache", "Flush DNS Cache"), succeeded: false, detail: reason))
                 }
                 if options.thinSnapshots {
-                    steps.append(SystemBoostStepResult(title: "Tipiskan Snapshot Lokal", succeeded: false, detail: reason))
+                    steps.append(SystemBoostStepResult(title: L10n.tr("Tipiskan Snapshot Lokal", "Thin Local Snapshots"), succeeded: false, detail: reason))
                 }
             }
         }
 
-        onProgress("Mengukur kondisi sistem terbaru...")
+        onProgress(L10n.tr("Mengukur kondisi sistem terbaru...", "Measuring updated system state..."))
         try? await Task.sleep(for: .milliseconds(450))
         let after = await sampler.sample(forceSlowRefresh: false)
         let freedMemory = max(0, before.memory.usedBytes - after.memory.usedBytes)
@@ -363,7 +366,7 @@ public enum SystemBoostService {
                     NSError(
                         domain: "SystemBoostService",
                         code: -1,
-                        userInfo: [NSLocalizedDescriptionKey: "Perintah melebihi batas waktu."]
+                        userInfo: [NSLocalizedDescriptionKey: L10n.tr("Perintah melebihi batas waktu.", "Command timed out.")]
                     )
                 )
             }
@@ -376,7 +379,7 @@ public enum SystemBoostService {
                 NSError(
                     domain: "SystemBoostService",
                     code: Int(res.exitCode),
-                    userInfo: [NSLocalizedDescriptionKey: errMsg.isEmpty ? "Perintah gagal dijalankan." : errMsg]
+                    userInfo: [NSLocalizedDescriptionKey: errMsg.isEmpty ? L10n.tr("Perintah gagal dijalankan.", "Command failed to run.") : errMsg]
                 )
             )
         }.value

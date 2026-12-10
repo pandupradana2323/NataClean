@@ -3,6 +3,15 @@ import Foundation
 public enum CategoryGroup: String, CaseIterable, Sendable {
     case daily = "Sampah Harian"
     case deepClean = "Deep Clean"
+
+    public var title: String {
+        switch self {
+        case .daily:
+            return L10n.tr("Sampah Harian", "Daily Junk")
+        case .deepClean:
+            return "Deep Clean"
+        }
+    }
 }
 
 public enum JunkCategory: String, CaseIterable, Identifiable, Codable, Sendable {
@@ -61,25 +70,25 @@ public enum JunkCategory: String, CaseIterable, Identifiable, Codable, Sendable 
     public var title: String {
         switch self {
         case .appCaches:
-            return "Cache Aplikasi"
+            return L10n.tr("Cache Aplikasi", "App Caches")
         case .userLogs:
-            return "Log Pengguna"
+            return L10n.tr("Log Pengguna", "User Logs")
         case .trash:
-            return "Tempat Sampah"
+            return L10n.tr("Tempat Sampah", "Trash")
         case .oldInstallers:
-            return "Installer Downloads"
+            return L10n.tr("Installer Downloads", "Downloaded Installers")
         case .browserCaches:
-            return "Cache Browser"
+            return L10n.tr("Cache Browser", "Browser Caches")
         case .chatAndMediaCaches:
-            return "Cache Chat & Media"
+            return L10n.tr("Cache Chat & Media", "Chat & Media Caches")
         case .developerCaches:
-            return "Sampah Developer"
+            return L10n.tr("Sampah Developer", "Developer Junk")
         case .appLeftovers:
-            return "Sisa Aplikasi"
+            return L10n.tr("Sisa Aplikasi", "App Leftovers")
         case .largeFiles:
-            return "File Besar"
+            return L10n.tr("File Besar", "Large Files")
         case .systemDeepClean:
-            return "Sistem & Snapshot"
+            return L10n.tr("Sistem & Snapshot", "System & Snapshots")
         }
     }
 
@@ -111,25 +120,55 @@ public enum JunkCategory: String, CaseIterable, Identifiable, Codable, Sendable 
     public var descriptionText: String {
         switch self {
         case .appCaches:
-            return "File sementara aplikasi di ~/Library/Caches. Aman dibersihkan; aplikasi akan membuatnya ulang bila perlu."
+            return L10n.tr(
+                "File sementara aplikasi di ~/Library/Caches. Aman dibersihkan; aplikasi akan membuatnya ulang bila perlu.",
+                "Temporary application files in ~/Library/Caches. Safe to clean; apps will recreate them if needed."
+            )
         case .userLogs:
-            return "Catatan aktivitas & laporan crash di ~/Library/Logs serta CrashReporter."
+            return L10n.tr(
+                "Catatan aktivitas & laporan crash di ~/Library/Logs serta CrashReporter.",
+                "Activity logs & crash reports in ~/Library/Logs and CrashReporter."
+            )
         case .trash:
-            return "Item yang sudah berada di Tempat Sampah (~/.Trash). Pembersihan kategori ini menghapus file secara permanen."
+            return L10n.tr(
+                "Item yang sudah berada di Tempat Sampah (~/.Trash). Pembersihan kategori ini menghapus file secara permanen.",
+                "Items already in Trash (~/.Trash). Cleaning this category deletes files permanently."
+            )
         case .oldInstallers:
-            return "File installer (.dmg, .pkg, .mpkg, .iso, .ipsw, .xip) di ~/Downloads."
+            return L10n.tr(
+                "File installer (.dmg, .pkg, .mpkg, .iso, .ipsw, .xip) di ~/Downloads.",
+                "Installer files (.dmg, .pkg, .mpkg, .iso, .ipsw, .xip) in ~/Downloads."
+            )
         case .browserCaches:
-            return "Hanya disk cache & GPU cache Chrome, Safari, Arc, Brave, Edge, Firefox. Cookie, bookmark, dan login tetap aman."
+            return L10n.tr(
+                "Hanya disk cache & GPU cache Chrome, Safari, Arc, Brave, Edge, Firefox. Cookie, bookmark, dan login tetap aman.",
+                "Only disk & GPU caches for Chrome, Safari, Arc, Brave, Edge, and Firefox. Cookies, bookmarks, and logins stay safe."
+            )
         case .chatAndMediaCaches:
-            return "Cache media & aplikasi berat: WhatsApp, Telegram, Discord, Slack, Spotify, VS Code/Cursor, serta Mail Downloads."
+            return L10n.tr(
+                "Cache media & aplikasi berat: WhatsApp, Telegram, Discord, Slack, Spotify, VS Code/Cursor, serta Mail Downloads.",
+                "Media & heavy app caches: WhatsApp, Telegram, Discord, Slack, Spotify, VS Code/Cursor, and Mail Downloads."
+            )
         case .developerCaches:
-            return "Xcode DerivedData & DeviceSupport, Simulator caches, Homebrew, npm/pnpm/yarn/bun, pip/uv, CocoaPods, SwiftPM, Gradle, dan Go."
+            return L10n.tr(
+                "Xcode DerivedData & DeviceSupport, Simulator, Homebrew, npm/pnpm/yarn/bun, pip/uv, CocoaPods, SwiftPM, Gradle, Go, Cargo, plus cache AI/LLM (HuggingFace, PyTorch, Whisper, Playwright).",
+                "Xcode DerivedData & DeviceSupport, Simulators, Homebrew, npm/pnpm/yarn/bun, pip/uv, CocoaPods, SwiftPM, Gradle, Go, Cargo, plus AI/LLM caches (HuggingFace, PyTorch, Whisper, Playwright)."
+            )
         case .appLeftovers:
-            return "Folder sisa di ~/Library milik aplikasi yang sudah dihapus. Default tidak tercentang — periksa manual sebelum menghapus."
+            return L10n.tr(
+                "Folder sisa di ~/Library milik aplikasi yang sudah dihapus. Default tidak tercentang — periksa manual sebelum menghapus.",
+                "Leftover folders in ~/Library from removed apps. Unchecked by default — review manually before deleting."
+            )
         case .largeFiles:
-            return "File berukuran besar di Downloads, Desktop, Documents, dan Movies. Default tidak tercentang untuk review manual."
+            return L10n.tr(
+                "File berukuran besar di Downloads, Desktop, Documents, dan Movies. Default tidak tercentang untuk review manual.",
+                "Large files in Downloads, Desktop, Documents, and Movies. Unchecked by default for manual review."
+            )
         case .systemDeepClean:
-            return "Cache/log sistem (/Library/Caches, /Library/Logs) dan Time Machine Local Snapshots. Memerlukan password Admin saat dibersihkan."
+            return L10n.tr(
+                "Cache/log sistem (/Library/Caches, /Library/Logs) dan Time Machine Local Snapshots. Memerlukan password Admin saat dibersihkan.",
+                "System caches/logs (/Library/Caches, /Library/Logs) and Time Machine Local Snapshots. Requires Admin password when cleaning."
+            )
         }
     }
 
@@ -148,9 +187,9 @@ public enum JunkCategory: String, CaseIterable, Identifiable, Codable, Sendable 
         case .chatAndMediaCaches:
             return "WhatsApp, Telegram, Discord, Slack, Spotify"
         case .developerCaches:
-            return "Xcode, Homebrew, npm/pip/Gradle"
+            return "Xcode, Homebrew, npm/pip/Cargo, AI/LLM"
         case .appLeftovers:
-            return "Sisa aplikasi terhapus di ~/Library"
+            return L10n.tr("Sisa aplikasi terhapus di ~/Library", "Removed app leftovers in ~/Library")
         case .largeFiles:
             return "Downloads, Desktop, Documents, Movies"
         case .systemDeepClean:
@@ -168,18 +207,18 @@ public enum DeletionMode: String, CaseIterable, Identifiable, Codable, Sendable 
     public var title: String {
         switch self {
         case .moveToTrash:
-            return "Pindahkan ke Trash"
+            return L10n.tr("Pindahkan ke Trash", "Move to Trash")
         case .permanent:
-            return "Hapus Permanen"
+            return L10n.tr("Hapus Permanen", "Delete Permanently")
         }
     }
 
     public var shortTitle: String {
         switch self {
         case .moveToTrash:
-            return "Ke Trash"
+            return L10n.tr("Ke Trash", "To Trash")
         case .permanent:
-            return "Permanen"
+            return L10n.tr("Permanen", "Permanent")
         }
     }
 }
@@ -194,11 +233,11 @@ public enum InstallerAgeFilter: Int, CaseIterable, Identifiable, Codable, Sendab
     public var title: String {
         switch self {
         case .all:
-            return "Semua"
+            return L10n.tr("Semua", "All")
         case .olderThan7Days:
-            return "> 7 hari"
+            return L10n.tr("> 7 hari", "> 7 days")
         case .olderThan30Days:
-            return "> 30 hari"
+            return L10n.tr("> 30 hari", "> 30 days")
         }
     }
 }
@@ -507,7 +546,9 @@ public struct ScanRoots: Sendable {
                 library.appendingPathComponent("Developer", isDirectory: true),
                 homeDirectory.appendingPathComponent(".npm", isDirectory: true),
                 homeDirectory.appendingPathComponent(".bun", isDirectory: true),
-                homeDirectory.appendingPathComponent(".gradle", isDirectory: true)
+                homeDirectory.appendingPathComponent(".gradle", isDirectory: true),
+                homeDirectory.appendingPathComponent(".cache", isDirectory: true),
+                homeDirectory.appendingPathComponent(".cargo", isDirectory: true)
             ]
         case .appLeftovers:
             return [applicationSupport, savedAppState, httpStorages, preferences]
@@ -535,5 +576,26 @@ public enum ByteFormatting {
         formatter.allowedUnits = [.useAll]
         formatter.countStyle = .file
         return formatter.string(fromByteCount: max(0, bytes))
+    }
+}
+
+public enum AppAppearance: String, CaseIterable, Identifiable, Codable, Sendable {
+    case light
+    case dark
+
+    public var id: String { rawValue }
+
+    public var title: String {
+        switch self {
+        case .light: return "Light"
+        case .dark: return "Dark"
+        }
+    }
+
+    public var displayName: String {
+        switch self {
+        case .light: return L10n.tr("Terang (Spatial Light)", "Light (Spatial Glass)")
+        case .dark: return L10n.tr("Gelap (Spatial Dark)", "Dark (Spatial Glass)")
+        }
     }
 }
